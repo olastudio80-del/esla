@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, Linking, View } from 'react-native';
 
 import { Button, Gap, IconButton } from '@/components/ui/Button';
 import { Caption, Card } from '@/components/ui/Card';
@@ -14,7 +14,11 @@ import {
   type MedicalCardData,
 } from '@/features/medicalCard';
 import { useT } from '@/i18n';
-import { timeOf } from '@/lib/date';
+import { emergencyFilled } from '@/db/emergency';
+import { checkinNote } from '@/lib/checkinNote';
+import { dateKey, timeOf } from '@/lib/date';
+import { dayLabel } from '@/lib/dayLabel';
+import { bloodLine, formatBirthDate } from '@/lib/emergencyCard';
 import { useLabels } from '@/lib/labels';
 import { usePrefs } from '@/store/prefs';
 import { color, radius, semantic, space } from '@/theme/tokens';
@@ -37,23 +41,34 @@ export default function MedicalCardScreen() {
   const [data, setData] = useState<MedicalCardData | null>(null);
   const [sharing, setSharing] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    collectMedicalCard(prefs.patientName, prefs.birthYear)
-      .then((value) => {
-        if (alive) setData(value);
-      })
-      .catch((error) => console.warn('[esla] медкарта не собралась', error));
-    return () => {
-      alive = false;
-    };
-  }, [prefs.patientName, prefs.birthYear]);
+  // При каждом возврате на экран: человек мог только что заполнить анкету.
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      collectMedicalCard(prefs.patientName, prefs.birthYear)
+        .then((value) => {
+          if (alive) setData(value);
+        })
+        .catch((error) => console.warn('[esla] медкарта не собралась', error));
+      return () => {
+        alive = false;
+      };
+    }, [prefs.patientName, prefs.birthYear]),
+  );
 
   const empty =
     data !== null &&
     data.allergies.length === 0 &&
     data.diagnoses.length === 0 &&
-    data.medications.length === 0;
+    data.medications.length === 0 &&
+    !emergencyFilled(data.profile);
+  const profile = data?.profile;
+  const blood = profile ? bloodLine(profile.bloodGroup, profile.rh) : '';
+  const contacts = profile
+    ? [profile.contact1, profile.contact2].filter(
+        (contact) => contact.name.trim() || contact.phone.trim(),
+      )
+    : [];
 
   return (
     <Screen
@@ -93,6 +108,15 @@ export default function MedicalCardScreen() {
         </View>
       </View>
 
+      {/* Анкета заполняется отдельно: карту показывают врачу, и полей для
+          ввода на ней быть не должно. */}
+      <Button
+        label={t('emFormEdit')}
+        icon="file"
+        variant="soft"
+        onPress={() => router.push('/emergency-form')}
+      />
+
       {!data ? (
         <Txt color={color.inkSoft}>{t('loading')}</Txt>
       ) : empty ? (
@@ -106,13 +130,32 @@ export default function MedicalCardScreen() {
         </Card>
       ) : (
         <>
+          {/* 1. Личные данные. Группа крови — крупно: её ищут первой. */}
           <Card>
             <Txt variant="headline" weight="displayExtra">
               {data.patientName || '—'}
             </Txt>
-            {data.age != null ? (
+            {profile?.birthDate || data.age != null ? (
               <Txt variant="bodyLarge" color={color.inkSoft}>
-                {t('years', { n: data.age })}
+                {[
+                  profile?.birthDate ? formatBirthDate(profile.birthDate) : '',
+                  data.age != null ? t('years', { n: data.age }) : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Txt>
+            ) : null}
+            {blood ? (
+              <View style={{ marginTop: space(3) }}>
+                <Caption>{t('emBloodGroup')}</Caption>
+                <Txt variant="subtitle" weight="displayExtra" color={color.roseText}>
+                  {blood}
+                </Txt>
+              </View>
+            ) : null}
+            {profile?.phone ? (
+              <Txt variant="bodyLarge" weight="semibold" style={{ marginTop: space(3) }}>
+                {profile.phone}
               </Txt>
             ) : null}
           </Card>
@@ -132,7 +175,7 @@ export default function MedicalCardScreen() {
             )}
           </Section>
 
-          <Section title={t('diagnoses')}>
+          <Section title={t('emChronic')}>
             {data.diagnoses.length > 0 ? (
               data.diagnoses.map((item) => (
                 <Txt key={item} variant="bodyLarge" weight="semibold">
@@ -168,11 +211,65 @@ export default function MedicalCardScreen() {
             )}
           </Section>
 
+          {profile?.operations ? (
+            <Section title={t('emOperations')}>
+              <Txt variant="bodyLarge">{profile.operations}</Txt>
+            </Section>
+          ) : null}
+
+          {profile?.otherConditions ? (
+            <Section title={t('emOther')}>
+              <Txt variant="bodyLarge">{profile.otherConditions}</Txt>
+            </Section>
+          ) : null}
+
+          {/* 3. Кому звонить: кнопка звонка у каждого — врачу или соседу не
+              придётся набирать номер с экрана. */}
+          {contacts.length > 0 ? (
+            <Section title={t('emContacts')}>
+              {contacts.map((contact) => (
+                <View key={`${contact.name}-${contact.phone}`} style={{ gap: space(2) }}>
+                  <Txt variant="bodyLarge" weight="bold">
+                    {[contact.name, contact.relation].filter((part) => part.trim()).join(' · ')}
+                  </Txt>
+                  {contact.phone.trim() ? (
+                    <Button
+                      label={contact.phone}
+                      icon="call"
+                      variant="soft"
+                      onPress={() => void Linking.openURL(`tel:${contact.phone.replace(/[^+\d]/g, '')}`)}
+                    />
+                  ) : null}
+                </View>
+              ))}
+            </Section>
+          ) : null}
+
+          {/* 4. Дополнительно. */}
+          {profile?.doctor || profile?.notes ? (
+            <Section title={t('emExtra')}>
+              {profile.doctor ? (
+                <View>
+                  <Caption>{t('emDoctor')}</Caption>
+                  <Txt variant="bodyLarge" weight="semibold">
+                    {profile.doctor}
+                  </Txt>
+                </View>
+              ) : null}
+              {profile.notes ? (
+                <View>
+                  <Caption>{t('emNotes')}</Caption>
+                  <Txt variant="bodyLarge">{profile.notes}</Txt>
+                </View>
+              ) : null}
+            </Section>
+          ) : null}
+
           {data.alarms.length > 0 ? (
             <Section title={t('alarmTitle')} tint={color.peachSoft}>
               {data.alarms.slice(0, 5).map((alarm) => (
                 <Txt key={alarm.id} variant="body">
-                  {alarm.created_at.slice(0, 10)} ·{' '}
+                  {dayLabel(lang, alarm.created_at, dateKey())} ·{' '}
                   {alarm.symptoms
                     .map((id) => {
                       const symptom = symptomById(id);
@@ -189,18 +286,10 @@ export default function MedicalCardScreen() {
               {data.checkins.slice(0, 5).map((checkin) => (
                 <View key={checkin.id} style={{ gap: space(1) }}>
                   <Txt weight="semibold">
-                    {checkin.created_at.slice(0, 10)} · {timeOf(checkin.created_at)}
+                    {dayLabel(lang, checkin.created_at, dateKey())} · {timeOf(checkin.created_at)}
                   </Txt>
                   <Txt variant="body" color={color.inkSoft}>
-                    {checkin.symptoms.length > 0
-                      ? checkin.symptoms
-                          .map((id) => {
-                            const symptom = symptomById(id);
-                            return symptom ? (lang === 'ru' ? symptom.ru : symptom.uz) : id;
-                          })
-                          .join(', ')
-                      : t('symptomsNone')}
-                    {checkin.severity ? ` · ${checkin.severity}/5` : ''}
+                    {checkin.symptoms.length > 0 ? checkinNote(checkin, lang) : t('symptomsNone')}
                   </Txt>
                 </View>
               ))}

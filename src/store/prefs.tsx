@@ -27,6 +27,38 @@ export type Prefs = {
   snoozeMinutes: number;
   /** Через сколько неподтверждённая доза считается пропущенной. */
   missedAfterMinutes: number;
+  /**
+   * Повторять напоминание, пока приём не отмечен. Каждое повторное
+   * уведомление — это ещё одна вибрация браслета.
+   */
+  repeatReminders: boolean;
+  /**
+   * Напоминание о приёме как будильник: окно поверх экрана блокировки и
+   * звонок, пока человек не ответит. Выключено — обычное уведомление.
+   */
+  alarmScreen: boolean;
+  /**
+   * Человек уже видел экран «Настройка телефона». Экран показывается один
+   * раз сам — дальше он в настройках.
+   */
+  phoneSetupSeen: boolean;
+  /**
+   * Шаги настройки телефона, которые приложение проверить не может и про
+   * которые человек сам сказал «сделано» (список усыпляемых приложений
+   * Samsung, экран блокировки, приложение браслета).
+   */
+  phoneSetupDone: string[];
+  /**
+   * Версия согласия на разговор с ИИ, которую человек принял; 0 — не
+   * принимал. Его слова и список лекарств уходят языковой модели за границу.
+   * Без согласия помощник спрашивает только кнопками и готовыми вопросами,
+   * которые никуда не уходят.
+   *
+   * Число, а не «да/нет»: когда меняется то, что уходит наружу, прежнее
+   * согласие перестаёт действовать и спрашивается заново. Первая версия
+   * хранилась как true и обещала, что лекарства не отправляются.
+   */
+  aiConsent: number;
   /** Озвучивать ответы помощника голосом. */
   voiceEnabled: boolean;
   /**
@@ -49,6 +81,16 @@ export type Prefs = {
    * иначе «Holat» показывал бы отца, а «Dorilar» — мать.
    */
   selectedPatientId: string | null;
+  /**
+   * Человек убрал раздел связи с близким.
+   *
+   * Близкие есть не у всех: кто-то бездетен, у кого-то дети не звонят,
+   * кого-то пережил. Постоянное предложение добавить их — маленькая
+   * ежедневная обида, а напоминания о лекарствах нужны такому человеку
+   * ровно так же. Убранный раздел сворачивается в одну строку и
+   * возвращается по нажатию — найти его можно всегда.
+   */
+  inviteHidden: boolean;
   onboarded: boolean;
 };
 
@@ -61,6 +103,12 @@ function detectLang(): Lang {
   return 'uz';
 }
 
+/**
+ * Текущая версия согласия на разговор с ИИ. Вторая: кроме слов человека
+ * модели уходит список его лекарств.
+ */
+export const AI_CONSENT_VERSION = 2;
+
 const fallback: Prefs = {
   lang: 'uz',
   textSize: 'normal',
@@ -69,12 +117,67 @@ const fallback: Prefs = {
   role: 'patient',
   snoozeMinutes: 10,
   missedAfterMinutes: 30,
+  repeatReminders: true,
+  alarmScreen: true,
+  phoneSetupSeen: false,
+  phoneSetupDone: [],
+  aiConsent: 0,
   voiceEnabled: true,
   boldText: false,
   motion: 'full',
   selectedPatientId: null,
+  inviteHidden: false,
   onboarded: false,
 };
+
+/**
+ * Язык интерфейса прямо с диска — для кода, который работает без экрана.
+ *
+ * Фоновая задача места запускается, когда приложение закрыто: React там
+ * нет, а подпись постоянного уведомления должна быть на языке человека.
+ * Настройки не прочитались или языка в них нет — узбекский, как и везде.
+ */
+export async function storedLang(): Promise<Lang> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    const lang = raw ? (JSON.parse(raw) as Partial<Prefs>).lang : null;
+    if (lang === 'ru' || lang === 'uz') return lang;
+    return raw ? 'uz' : detectLang();
+  } catch {
+    return 'uz';
+  }
+}
+
+/**
+ * Настройки напоминаний прямо с диска — для сверки повторов, которая идёт и
+ * без экрана: из нажатия «Ichdim» в самом напоминании и из фоновой задачи.
+ */
+export async function storedReminderPrefs(): Promise<{
+  lang: Lang;
+  repeat: boolean;
+  /** Напоминать будильником во весь экран, а не уведомлением. */
+  alarm: boolean;
+  missedAfterMinutes: number;
+}> {
+  const lang = await storedLang();
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    const stored = raw ? (JSON.parse(raw) as Partial<Prefs>) : {};
+    return {
+      lang,
+      repeat: stored.repeatReminders ?? fallback.repeatReminders,
+      alarm: stored.alarmScreen ?? fallback.alarmScreen,
+      missedAfterMinutes: stored.missedAfterMinutes ?? fallback.missedAfterMinutes,
+    };
+  } catch {
+    return {
+      lang,
+      repeat: fallback.repeatReminders,
+      alarm: fallback.alarmScreen,
+      missedAfterMinutes: fallback.missedAfterMinutes,
+    };
+  }
+}
 
 type Ctx = {
   prefs: Prefs;

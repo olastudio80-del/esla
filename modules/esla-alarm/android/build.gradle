@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'uz.esla'
+version = '1.0.0'
+
+android {
+  namespace "uz.esla.alarm"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // HeadlessJsTaskService: кнопка «Принял» отмечает приём без открытия приложения.
+  compileOnly "com.facebook.react:react-android"
+}

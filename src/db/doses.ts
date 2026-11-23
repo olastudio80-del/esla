@@ -1,7 +1,7 @@
-import { getDb } from './index';
-import type { DoseStatus, DoseWithMedication } from './types';
+import { getDb, transact } from './index';
+import type { DoseStatus, DoseWithMedication, Meal } from './types';
 
-import { addDays, atTime, dateKey, localISO } from '@/lib/date';
+import { addDays, atTime, dateKey, localISO, slotCounts } from '@/lib/date';
 
 /**
  * Дозы не создаются на годы вперёд: это раздуло бы базу и ломалось бы при
@@ -10,15 +10,40 @@ import { addDays, atTime, dateKey, localISO } from '@/lib/date';
  * системы. Поэтому любой экран, который показывает день, сначала вызывает
  * ensureDosesForDate.
  */
-export async function ensureDosesForDate(dateISO: string = dateKey()): Promise<void> {
+/**
+ * Одновременные вызовы за один день делят одну работу: главный экран
+ * спрашивает ближайшую дозу, список и прогресс одним Promise.all, и три
+ * прохода по той же вставке ни к чему.
+ */
+const building = new Map<string, Promise<void>>();
+
+export function ensureDosesForDate(dateISO: string = dateKey()): Promise<void> {
+  const shared = building.get(dateISO);
+  if (shared) return shared;
+  // Снимаем из карты в любом случае: после сбоя следующий вызов должен
+  // попробовать заново, а не получить ту же ошибку из кэша.
+  const run = buildDosesForDate(dateISO).finally(() => building.delete(dateISO));
+  building.set(dateISO, run);
+  return run;
+}
+
+type Slot = {
+  medication_id: number;
+  schedule_time_id: number;
+  hour: number;
+  minute: number;
+  created_at: string | null;
+  name: string;
+  dosage: string | null;
+  meal: Meal;
+};
+
+/** Времена приёма, действующие в этот день: лекарство начато и курс не кончился. */
+async function slotsForDate(dateISO: string): Promise<Slot[]> {
   const db = await getDb();
-  const slots = await db.getAllAsync<{
-    medication_id: number;
-    schedule_time_id: number;
-    hour: number;
-    minute: number;
-  }>(
-    `SELECT m.id AS medication_id, s.id AS schedule_time_id, s.hour, s.minute
+  return db.getAllAsync<Slot>(
+    `SELECT m.id AS medication_id, s.id AS schedule_time_id, s.hour, s.minute, s.created_at,
+            m.name, m.dosage, m.meal
        FROM medications m
        JOIN schedule_times s ON s.medication_id = m.id
       WHERE m.archived = 0
@@ -27,19 +52,114 @@ export async function ensureDosesForDate(dateISO: string = dateKey()): Promise<v
              OR date(m.started_on, '+' || (m.course_days - 1) || ' days') >= ?)`,
     [dateISO, dateISO],
   );
+}
+
+async function buildDosesForDate(dateISO: string): Promise<void> {
+  const db = await getDb();
+  const slots = await slotsForDate(dateISO);
   if (slots.length === 0) return;
 
-  await db.withTransactionAsync(async () => {
+  await transact(async () => {
     for (const slot of slots) {
+      const plannedAt = atTime(dateISO, slot.hour, slot.minute);
+      // Время приёма, которого в момент заведения уже не было в этом дне,
+      // этим днём не планируем: 08:00, заведённое в 19:55, начинается
+      // завтра, а не становится сегодняшним пропуском.
+      if (!slotCounts(plannedAt, slot.created_at)) continue;
       // OR IGNORE опирается на UNIQUE(medication_id, planned_at): повторный
       // вызов за тот же день ничего не меняет и не трогает уже принятые дозы.
       await db.runAsync(
         `INSERT OR IGNORE INTO doses (medication_id, schedule_time_id, planned_at, status)
          VALUES (?, ?, ?, 'planned')`,
-        [slot.medication_id, slot.schedule_time_id, atTime(dateISO, slot.hour, slot.minute)],
+        [slot.medication_id, slot.schedule_time_id, plannedAt],
       );
     }
   });
+}
+
+/** Приём, который ещё не отмечен: о нём напоминание повторяется. */
+export type UnconfirmedDose = {
+  plannedAt: string;
+  name: string;
+  dosage: string | null;
+  /** Как принимать относительно еды — для текста будильника. */
+  meal: Meal;
+};
+
+/**
+ * Неотмеченные приёмы для повторов напоминания и будильников: с указанного
+ * момента, до конца сегодняшнего дня и ещё daysAhead дней.
+ *
+ * Будущие дни берём прямо из расписания, строк доз под них не создаём: день
+ * появляется в базе при первом обращении к нему (см. ensureDosesForDate), и
+ * заведённые заранее строки пережили бы правку расписания — завтра человек
+ * увидел бы приём, который вчера вечером отменил.
+ */
+export async function unconfirmedDoses(
+  sinceISO: string,
+  daysAhead: number = 1,
+): Promise<UnconfirmedDose[]> {
+  const today = dateKey();
+  const last = addDays(today, Math.max(1, daysAhead));
+  await ensureDosesForDate(today);
+  const db = await getDb();
+
+  const rows = await db.getAllAsync<{
+    medication_id: number;
+    planned_at: string;
+    status: DoseStatus;
+    name: string;
+    dosage: string | null;
+    meal: Meal;
+  }>(
+    `SELECT d.medication_id, d.planned_at, d.status, m.name, m.dosage, m.meal
+       FROM doses d
+       JOIN medications m ON m.id = d.medication_id
+      WHERE m.archived = 0 AND d.planned_at >= ? AND d.planned_at < ?`,
+    [sinceISO, `${addDays(last, 1)}T00:00:00`],
+  );
+
+  const result: UnconfirmedDose[] = [];
+  const known = new Set<string>();
+  for (const row of rows) {
+    known.add(`${row.medication_id}|${row.planned_at}`);
+    if (row.status === 'planned' || row.status === 'missed') {
+      result.push({
+        plannedAt: row.planned_at,
+        name: row.name,
+        dosage: row.dosage,
+        meal: row.meal,
+      });
+    }
+  }
+
+  for (let day = addDays(today, 1); day <= last; day = addDays(day, 1)) {
+    for (const slot of await slotsForDate(day)) {
+      const plannedAt = atTime(day, slot.hour, slot.minute);
+      // Строка на этот день уже есть (его открывали заранее) — она учтена выше.
+      if (known.has(`${slot.medication_id}|${plannedAt}`)) continue;
+      if (!slotCounts(plannedAt, slot.created_at)) continue;
+      result.push({ plannedAt, name: slot.name, dosage: slot.dosage, meal: slot.meal });
+    }
+  }
+  return result;
+}
+
+/**
+ * Отметить принятыми все неотмеченные лекарства одного времени приёма —
+ * для кнопки в повторном напоминании, где они идут одним списком.
+ *
+ * @returns сколько приёмов отмечено
+ */
+export async function markTakenAt(plannedAt: string): Promise<number> {
+  await ensureDosesForDate(plannedAt.slice(0, 10));
+  const db = await getDb();
+  const result = await db.runAsync(
+    `UPDATE doses SET status = 'taken', acted_at = ?, synced = 0
+      WHERE planned_at = ? AND status IN ('planned', 'missed')`,
+    [localISO(), plannedAt],
+  );
+  return result.changes;
 }
 
 export async function listDosesForDate(
@@ -131,6 +251,44 @@ export async function dayProgress(dateISO: string = dateKey()): Promise<DayProgr
   return { taken: row?.taken ?? 0, total: row?.total ?? 0 };
 }
 
+/** Один день истории приёма: то, что в базе отмечено за этот день. */
+export type DoseDay = { date: string; doses: DoseWithMedication[] };
+
+/**
+ * История приёма за последние дни, от старого дня к сегодняшнему.
+ *
+ * Прошлые дни показываем как есть, строк под них не создаём: день, в
+ * который приложение не открывали, остаётся пустым («отметок нет»).
+ * Создать его задним числом значило бы объявить пропущенными приёмы
+ * недельной давности — и близким ушла бы тревога о давно прошедшем.
+ */
+export async function doseDays(days = 7, endDate: string = dateKey()): Promise<DoseDay[]> {
+  await ensureDosesForDate(endDate);
+  const db = await getDb();
+  const first = addDays(endDate, -(days - 1));
+  const rows = await db.getAllAsync<DoseWithMedication>(
+    `SELECT d.*, m.name, m.dosage, m.form, m.meal
+       FROM doses d
+       JOIN medications m ON m.id = d.medication_id
+      WHERE d.planned_at >= ? AND d.planned_at < ?
+      ORDER BY d.planned_at, m.name COLLATE NOCASE`,
+    [`${first}T00:00:00`, `${addDays(endDate, 1)}T00:00:00`],
+  );
+  const byDay = new Map<string, DoseWithMedication[]>();
+  for (const row of rows) {
+    const day = row.planned_at.slice(0, 10);
+    const list = byDay.get(day);
+    if (list) list.push(row);
+    else byDay.set(day, [row]);
+  }
+  const result: DoseDay[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = addDays(endDate, -i);
+    result.push({ date, doses: byDay.get(date) ?? [] });
+  }
+  return result;
+}
+
 export type DayAdherence = DayProgress & { date: string };
 
 /**
@@ -171,6 +329,21 @@ export async function unsyncedDoses(): Promise<DoseWithMedication[]> {
       WHERE d.synced = 0 AND d.status != 'planned'
       ORDER BY d.planned_at`,
   );
+}
+
+/**
+ * Наибольший номер дозы, когда-либо выданный базой; 0 — доз ещё не было.
+ *
+ * Именно выданный, а не наибольший из оставшихся: номера не используются
+ * повторно (AUTOINCREMENT), а удалённая доза с большим номером могла уйти
+ * наверх — по этой границе отправка убирает с сервера устаревший план.
+ */
+export async function lastDoseId(): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ seq: number }>(
+    `SELECT seq FROM sqlite_sequence WHERE name = 'doses'`,
+  );
+  return row?.seq ?? 0;
 }
 
 export async function markSynced(doseIds: number[]): Promise<void> {

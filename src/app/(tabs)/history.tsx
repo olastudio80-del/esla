@@ -10,7 +10,9 @@ import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { Screen } from '@/components/ui/Screen';
 import { Txt } from '@/components/ui/Txt';
+import { DoseHistory } from '@/components/DoseHistory';
 import { listCheckins, type Checkin } from '@/db/checkins';
+import { doseDays, markOverdueAsMissed } from '@/db/doses';
 import {
   addCondition,
   addDocument,
@@ -24,7 +26,10 @@ import { symptomById } from '@/data/symptoms';
 import { ParentMedicines } from '@/components/ParentMedicines';
 import { useFamily } from '@/hooks/useFamily';
 import { useT } from '@/i18n';
-import { dateKey, timeOf } from '@/lib/date';
+import { dateKey, localTime, timeOf } from '@/lib/date';
+import { buildDailyReports } from '@/lib/dailyReport';
+import { dayLabel } from '@/lib/dayLabel';
+import { groupDoseDays, type HistoryDay } from '@/lib/patientStatus';
 import { usePrefs } from '@/store/prefs';
 import { color, radius, semantic, space } from '@/theme/tokens';
 
@@ -74,7 +79,8 @@ function ParentCard() {
           {view.alarms.map((alarm) => (
             <Card key={alarm.id} tint={semantic.danger}>
               <Txt weight="semibold" color={color.card}>
-                {alarm.createdAt.slice(0, 10)}
+                {dayLabel(lang, localTime(alarm.createdAt), dateKey())} ·{' '}
+                {timeOf(localTime(alarm.createdAt))}
               </Txt>
               <Txt variant="body" color={color.card} style={{ marginTop: space(2) }}>
                 {alarm.symptoms
@@ -84,15 +90,26 @@ function ParentCard() {
                   })
                   .join(', ')}
               </Txt>
-              {alarm.note ? (
-                <Txt variant="caption" color={color.card} style={{ marginTop: space(2) }}>
-                  {alarm.note}
-                </Txt>
-              ) : null}
             </Card>
           ))}
         </View>
       ) : null}
+
+      {/* Неделя приёма родителя — те же кружки, что он видит у себя. */}
+      <DoseHistory
+        today={dateKey()}
+        days={groupDoseDays(
+          view.doses.map((dose) => ({
+            id: String(dose.localId),
+            plannedAt: localTime(dose.plannedAt),
+            name: dose.name,
+            dosage: dose.dosage,
+            status: dose.status,
+          })),
+          7,
+          dateKey(),
+        )}
+      />
 
       <ParentMedicines view={view} />
 
@@ -116,20 +133,44 @@ function OwnHistory() {
   const [diagnoses, setDiagnoses] = useState<ConditionRow[]>([]);
   const [allergies, setAllergies] = useState<ConditionRow[]>([]);
   const [checkins, setCheckins] = useState<Checkin[]>([]);
+  const [week, setWeek] = useState<HistoryDay[]>([]);
+  const [today, setToday] = useState(() => dateKey());
   const [draft, setDraft] = useState<{ kind: ConditionKind; value: string } | null>(null);
 
+  const { missedAfterMinutes } = prefs;
   const reload = useCallback(async () => {
-    const [docs, diag, allerg, checks] = await Promise.all([
+    // Просроченное — в «пропущено» до чтения, как на главном экране: иначе
+    // утренний приём стоял бы здесь вечером как «ожидается».
+    await markOverdueAsMissed(missedAfterMinutes).catch((error) =>
+      console.warn('[esla] пропущенные приёмы не пересчитаны', error),
+    );
+    const [docs, diag, allerg, checks, days] = await Promise.all([
       listDocuments(),
       listConditions('diagnosis'),
       listConditions('allergy'),
-      listCheckins(10),
+      // С запасом: отчёт собирается по дням, а в день бывает несколько опросов.
+      listCheckins(60),
+      doseDays(7),
     ]);
     setDocuments(docs);
     setDiagnoses(diag);
     setAllergies(allerg);
     setCheckins(checks);
-  }, []);
+    setWeek(
+      days.map((day) => ({
+        date: day.date,
+        doses: day.doses.map((dose) => ({
+          id: String(dose.id),
+          plannedAt: dose.planned_at,
+          name: dose.name,
+          dosage: dose.dosage,
+          status: dose.status,
+          actedAt: dose.acted_at,
+        })),
+      })),
+    );
+    setToday(dateKey());
+  }, [missedAfterMinutes]);
 
   useFocusEffect(
     useCallback(() => {
@@ -138,6 +179,13 @@ function OwnHistory() {
   );
 
   const age = prefs.birthYear ? new Date().getFullYear() - prefs.birthYear : null;
+  // Отчёт — за ту же неделю, что и история приёма над ним.
+  const firstDay = week[0]?.date ?? today;
+  const reports = buildDailyReports(
+    checkins.filter((checkin) => checkin.created_at.slice(0, 10) >= firstDay),
+    week,
+    lang,
+  );
 
   return (
     <Screen>
@@ -171,6 +219,93 @@ function OwnHistory() {
           </View>
         </View>
       </Card>
+
+      <DoseHistory days={week} today={today} />
+
+      {reports.length > 0 ? (
+        <View style={{ gap: space(2) }}>
+          <Caption>{t('dailyReport')}</Caption>
+          {reports.map((report) => (
+            // День с тревожным симптомом — розовая подложка, а не сплошной
+            // красный блок: это история, а не тревога прямо сейчас.
+            <Card key={report.date} tint={report.alarm ? color.blushSoft : color.card}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: space(2),
+                }}
+              >
+                <Txt variant="bodyLarge" weight="bold" style={{ flex: 1 }}>
+                  {dayLabel(lang, report.date, today)}
+                </Txt>
+                {report.feeling ? (
+                  <View
+                    style={{
+                      paddingHorizontal: space(3),
+                      paddingVertical: space(1),
+                      borderRadius: radius.pill,
+                      backgroundColor:
+                        report.feeling === 'good'
+                          ? color.sageSoft
+                          : report.feeling === 'ok'
+                            ? color.lilacSoft
+                            : color.roseDeep,
+                    }}
+                  >
+                    <Txt
+                      variant="caption"
+                      weight="semibold"
+                      color={
+                        report.feeling === 'good'
+                          ? color.sageDeep
+                          : report.feeling === 'ok'
+                            ? color.ink
+                            : color.card
+                      }
+                    >
+                      {report.feeling === 'good'
+                        ? t('feelingGood')
+                        : report.feeling === 'ok'
+                          ? t('feelingOk')
+                          : t('feelingBad')}
+                    </Txt>
+                  </View>
+                ) : null}
+              </View>
+
+              {report.complaints.map((item) => (
+                <View
+                  key={`${item.time}-${item.text}`}
+                  style={{ flexDirection: 'row', gap: space(3), marginTop: space(3) }}
+                >
+                  <Txt weight="display">{item.time}</Txt>
+                  <Txt variant="body" style={{ flex: 1 }}>
+                    {item.text}
+                  </Txt>
+                </View>
+              ))}
+              {report.complaints.length === 0 && report.feeling ? (
+                <Txt variant="body" color={color.inkSoft} style={{ marginTop: space(2) }}>
+                  {t('reportNoComplaints')}
+                </Txt>
+              ) : null}
+              {report.feeling === null ? (
+                <Txt variant="body" color={color.inkSoft} style={{ marginTop: space(2) }}>
+                  {t('reportNoCheckin')}
+                </Txt>
+              ) : null}
+
+              {report.dosesTotal > 0 ? (
+                <Txt variant="caption" weight="semibold" color={color.inkSoft} style={{ marginTop: space(3) }}>
+                  {t('reportDoses', { taken: report.dosesTaken, total: report.dosesTotal })}
+                </Txt>
+              ) : null}
+            </Card>
+          ))}
+        </View>
+      ) : null}
 
       <ConditionBlock
         title={t('diagnoses')}
@@ -211,56 +346,6 @@ function OwnHistory() {
             />
           </View>
         </Card>
-      ) : null}
-
-      {checkins.length > 0 ? (
-        <View style={{ gap: space(2) }}>
-          <Caption>{t('checkinTitle')}</Caption>
-          {checkins.map((checkin) => (
-            <Card key={checkin.id} tint={checkin.alarm ? semantic.danger : color.card}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space(2) }}>
-                <Txt weight="semibold" color={checkin.alarm ? color.card : color.ink}>
-                  {checkin.created_at.slice(0, 10)} · {timeOf(checkin.created_at)}
-                </Txt>
-                <Txt
-                  variant="caption"
-                  weight="semibold"
-                  color={checkin.alarm ? color.card : color.inkSoft}
-                >
-                  {checkin.feeling === 'good'
-                    ? t('feelingGood')
-                    : checkin.feeling === 'ok'
-                      ? t('feelingOk')
-                      : t('feelingBad')}
-                </Txt>
-              </View>
-              {checkin.symptoms.length > 0 ? (
-                <Txt
-                  variant="body"
-                  color={checkin.alarm ? color.card : color.inkSoft}
-                  style={{ marginTop: space(2) }}
-                >
-                  {checkin.symptoms
-                    .map((id) => {
-                      const symptom = symptomById(id);
-                      return symptom ? (lang === 'ru' ? symptom.ru : symptom.uz) : id;
-                    })
-                    .join(', ')}
-                  {checkin.severity ? ` · ${checkin.severity}/5` : ''}
-                </Txt>
-              ) : null}
-              {checkin.note ? (
-                <Txt
-                  variant="body"
-                  color={checkin.alarm ? color.card : color.ink}
-                  style={{ marginTop: space(2) }}
-                >
-                  {checkin.note}
-                </Txt>
-              ) : null}
-            </Card>
-          ))}
-        </View>
       ) : null}
 
       <View style={{ gap: space(2) }}>

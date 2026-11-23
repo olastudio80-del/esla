@@ -1,0 +1,9 @@
+uz.esla.alarm.esla-alarm-pngs-0 D:\esla\modules\esla-alarm\android\build\generated\res\pngs\release
+uz.esla.alarm.esla-alarm-updated_navigation_xml-1 D:\esla\modules\esla-alarm\android\build\generated\updated_navigation_xml\release
+uz.esla.alarm.esla-alarm-mergeReleaseResources-2 D:\esla\modules\esla-alarm\android\build\intermediates\incremental\release\mergeReleaseResources\merged.dir
+uz.esla.alarm.esla-alarm-mergeReleaseResources-3 D:\esla\modules\esla-alarm\android\build\intermediates\incremental\release\mergeReleaseResources\stripped.dir
+uz.esla.alarm.esla-alarm-release-4 D:\esla\modules\esla-alarm\android\build\intermediates\merged_res\release\mergeReleaseResources
+uz.esla.alarm.esla-alarm-release-5 D:\esla\modules\esla-alarm\android\build\intermediates\packaged_res\release\packageReleaseResources
+uz.esla.alarm.esla-alarm-main-6 D:\esla\modules\esla-alarm\android\src\main\res
+uz.esla.alarm.esla-alarm-release-7 D:\esla\modules\esla-alarm\android\src\release\res
+gradleHome-0 C:\Users\Win\.gradle

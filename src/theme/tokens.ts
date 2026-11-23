@@ -81,6 +81,11 @@ export const space = (n: number) => n * 4;
 export const font = {
   display: 'BricolageGrotesque_700Bold',
   displayExtra: 'BricolageGrotesque_800ExtraBold',
+  // Заголовки с кириллицей: в Bricolage Grotesque её нет, и система
+  // подставляла свой тонкий шрифт. Onest — тот же, что в основном тексте,
+  // на ступень тяжелее обычного жирного, чтобы заголовок оставался заголовком.
+  displayCyrillic: 'Onest_800ExtraBold',
+  displayExtraCyrillic: 'Onest_900Black',
   body: 'Onest_400Regular',
   bodyMedium: 'Onest_500Medium',
   bodySemi: 'Onest_600SemiBold',

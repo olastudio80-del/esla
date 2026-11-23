@@ -10,6 +10,7 @@
     "android": {
       "package": "uz.esla.app",
       "versionCode": 1,
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#F7EEE4",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -19,10 +20,17 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
         "android.permission.USE_EXACT_ALARM",
+        "android.permission.SCHEDULE_EXACT_ALARM",
         "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.health.READ_HEART_RATE",
         "android.permission.health.READ_STEPS",
-        "android.permission.health.READ_SLEEP"
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_OXYGEN_SATURATION",
+        "android.permission.health.READ_HEART_RATE_VARIABILITY",
+        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
       ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -45,7 +53,8 @@
         "expo-build-properties",
         {
           "android": {
-            "minSdkVersion": 26
+            "minSdkVersion": 26,
+            "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }"
           }
         }
       ],
@@ -61,15 +70,34 @@
         "expo-notifications",
         {
           "icon": "./assets/images/android-icon-monochrome.png",
-          "color": "#D46E7B"
+          "color": "#D46E7B",
+          "sounds": [
+            "./assets/sounds/esla_alarm.wav"
+          ]
         }
       ],
       "react-native-health-connect",
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Bilaguzuk va Apple Watch maʼlumotlari — yurak urishi, uyqu va qadamlar — ahvolingizni kuzatish uchun oʻqiladi.",
+          "NSHealthShareUsageDescription": "Bilaguzuk va Apple Watch maʼlumotlari — yurak urishi, qondagi kislorod, uyqu va qadamlar — ahvolingizni kuzatish uchun oʻqiladi.",
+          "NSHealthUpdateUsageDescription": false,
           "background": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Qayerda ekanligingizni oʻzingizga va siz ruxsat bergan yaqinlaringizga koʻrsatish uchun kerak. Joy ilovani ochganingizda olinadi.",
+          "locationAlwaysAndWhenInUsePermission": "«Doim yangilash»ni oʻzingiz yoqsangiz, joy ilova yopiq paytda ham yangilanadi. Uni istalgan vaqtda oʻchirasiz.",
+          "locationAlwaysPermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false,
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isAndroidMotionActivityEnabled": false,
+          "androidForegroundServiceIcon": "./assets/images/android-icon-monochrome.png"
         }
       ],
       [
@@ -88,7 +116,8 @@
             "com.google.android.as"
           ]
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

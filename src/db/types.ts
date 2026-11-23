@@ -26,6 +26,8 @@ export type ScheduleTimeRow = {
   hour: number;
   minute: number;
   notification_id: string | null;
+  /** Когда время заведено; null у заведённых до этой отметки. */
+  created_at: string | null;
 };
 
 export type DoseRow = {

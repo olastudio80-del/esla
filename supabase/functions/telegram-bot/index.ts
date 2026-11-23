@@ -9,8 +9,11 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
  * имени нашего бота писал бы кто угодно.
  *
  * Как человек подписывается: родитель показывает в приложении ссылку
- * t.me/<бот>?start=КОД, близкий открывает её и нажимает «Start». Больше
- * ничего — ни приложения, ни аккаунта, ни номера телефона.
+ * t.me/<бот>?start=КОД, близкий открывает её и нажимает «Start». Это
+ * запрос: сообщения пойдут, когда родитель у себя нажмёт «Ruxsat beraman»
+ * (0014). Код многоразовый и легко пересылается — без подтверждения его
+ * пересылка подписывала бы на симптомы любого. От близкого по-прежнему
+ * ничего не нужно — ни приложения, ни аккаунта, ни номера телефона.
  */
 
 const BOT_TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
@@ -60,18 +63,41 @@ const TEXT = {
     'Чтобы получать предупреждения о близком, отправьте код из приложения.',
     'Отключить: /stop',
   ].join('\n'),
-  linked: (name: string) =>
-    [
-      `✅ ${name} haqida ogohlantirishlar yoqildi.`,
-      'Toʻxtatish uchun /stop yuboring.',
-      '',
-      `✅ Предупреждения о ${name} включены.`,
-      'Чтобы отключить, отправьте /stop.',
-    ].join('\n'),
+  // Подписка — запрос: предупреждения пойдут, когда человек нажмёт у себя
+  // «Ruxsat beraman». Имя пациента до этого не называем: ссылку могли
+  // переслать дальше, и тот, к кому она попала, не должен узнать даже, о ком.
+  requested: [
+    '📨 Soʻrov yuborildi.',
+    'Yaqiningiz esla ilovasida «Ruxsat beraman»ni bosgach, ogohlantirishlar shu yerga keladi.',
+    'Toʻxtatish: /stop',
+    '',
+    '📨 Запрос отправлен.',
+    'Когда ваш близкий нажмёт в приложении esla «Разрешаю», предупреждения начнут приходить сюда.',
+    'Отключить: /stop',
+  ].join('\n'),
+  alreadyOn: [
+    '✅ Ogohlantirishlar allaqachon yoqilgan.',
+    'Toʻxtatish: /stop',
+    '',
+    '✅ Предупреждения уже включены.',
+    'Отключить: /stop',
+  ].join('\n'),
   wrongCode: [
     '❌ Kod notoʻgʻri yoki muddati oʻtgan. Ilovada yangi kod oling.',
     '',
     '❌ Код неверный или просрочен. Возьмите новый код в приложении.',
+  ].join('\n'),
+  // Пациент разрешает одному человеку по имени. В группе сообщения читали бы
+  // все её участники, а разрешения никто из них не давал.
+  privateOnly: [
+    'Ogohlantirishlar faqat bot bilan shaxsiy suhbatda yoqiladi. Botni alohida oching va kodni unga yuboring.',
+    '',
+    'Предупреждения включаются только в личном чате с ботом. Откройте бота отдельно и отправьте код ему.',
+  ].join('\n'),
+  failed: [
+    'Hozir bajarib boʻlmadi. Birozdan keyin qayta yuboring.',
+    '',
+    'Сейчас не получилось. Отправьте ещё раз чуть позже.',
   ].join('\n'),
   stopped: [
     'Ogohlantirishlar oʻchirildi.',
@@ -85,11 +111,6 @@ const TEXT = {
   ].join('\n'),
 };
 
-/** Имя для сообщений: без имени в профиле — нейтральное слово. */
-function patientLabel(name: string | null): string {
-  return name && name.trim() ? name.trim() : 'yaqiningiz / ваш близкий';
-}
-
 async function handleUpdate(update: Record<string, any>): Promise<void> {
   const message = update.message ?? update.edited_message;
   const chatId: number | undefined = message?.chat?.id;
@@ -99,8 +120,27 @@ async function handleUpdate(update: Record<string, any>): Promise<void> {
   const db = createClient(SUPABASE_URL, SERVICE_KEY);
   const trimmed = text.trim();
 
-  if (trimmed === '/stop') {
-    const { data } = await db.rpc('esla_unlink_telegram', { p_chat: chatId });
+  // Команда с чужим именем («/stop@ДругойБот») адресована не нам. Если бот в
+  // группе видит всю переписку (он администратор или приватность выключена),
+  // без этой проверки он снимал бы подписку по команде соседнему боту.
+  const command = /^\/(start|stop)(?:@(\w+))?(?:\s+(\S+))?$/i.exec(trimmed);
+  if (command?.[2] && command[2].toLowerCase() !== (await botUsername())?.toLowerCase()) return;
+
+  // /stop работает и в группе («/stop@бот»): подписку, оформленную там до
+  // запрета групп, должно быть чем снять.
+  if (command && command[1].toLowerCase() === 'stop' && !command[3]) {
+    const unlink = () => db.rpc('esla_unlink_telegram', { p_chat: chatId });
+    let { data, error } = await unlink();
+    // Взаимная блокировка (40P01) бывает при редкой гонке с другим /stop или
+    // вводом кода: база откатывает одну сторону целиком, и повтор безопасен.
+    if (error?.code === '40P01') ({ data, error } = await unlink());
+    // Сбой — не «вы ни на кого не подписаны»: человек поверил бы, что
+    // сообщения кончились, а они продолжали бы приходить.
+    if (error) {
+      console.error('[esla] отписка не удалась', error.message);
+      await telegram('sendMessage', { chat_id: chatId, text: TEXT.failed });
+      return;
+    }
     const removed = typeof data === 'number' ? data : 0;
     await telegram('sendMessage', {
       chat_id: chatId,
@@ -112,9 +152,19 @@ async function handleUpdate(update: Record<string, any>): Promise<void> {
   // Код приходит либо как «/start КОД» по ссылке, либо просто сообщением:
   // пожилой человек может переслать код близкому, и тот отправит его как
   // есть, не поняв, что это команда.
-  const startMatch = /^\/start(?:\s+(\S+))?$/i.exec(trimmed);
+  const isStart = command !== null && command[1].toLowerCase() === 'start';
+
+  // Подписка — только в личном чате. Пациент разрешает одному человеку по
+  // имени, а сообщения в группу читали бы все её участники. В группе
+  // отвечаем лишь на явную команду: слово из шести букв там — обычная
+  // переписка, а не код. База это тоже не пропустит (private_only).
+  if (message?.chat?.type !== 'private') {
+    if (isStart) await telegram('sendMessage', { chat_id: chatId, text: TEXT.privateOnly });
+    return;
+  }
+
   const bare = /^[A-Za-z0-9]{6}$/.test(trimmed) ? trimmed : null;
-  const code = startMatch ? startMatch[1] : bare;
+  const code = isStart ? (command?.[3] ?? null) : bare;
 
   if (!code) {
     await telegram('sendMessage', { chat_id: chatId, text: TEXT.help });
@@ -126,20 +176,32 @@ async function handleUpdate(update: Record<string, any>): Promise<void> {
     .join(' ')
     .trim();
 
-  const { data, error } = await db.rpc('esla_link_telegram', {
+  const { data, error } = await db.rpc('esla_request_telegram', {
     p_code: code,
     p_chat: chatId,
     p_title: title || null,
   });
 
-  if (error || !data?.[0]) {
+  // «Код неверный» — только когда база так и сказала. Иначе человек
+  // просил бы у родителя новый код из-за нашей минутной поломки.
+  if (error) {
+    const wrong = error.message.includes('code_not_found');
+    const group = error.message.includes('private_only');
+    if (!wrong && !group) console.error('[esla] подписка не оформлена', error.message);
+    await telegram('sendMessage', {
+      chat_id: chatId,
+      text: wrong ? TEXT.wrongCode : group ? TEXT.privateOnly : TEXT.failed,
+    });
+    return;
+  }
+  if (!data?.[0]) {
     await telegram('sendMessage', { chat_id: chatId, text: TEXT.wrongCode });
     return;
   }
 
   await telegram('sendMessage', {
     chat_id: chatId,
-    text: TEXT.linked(patientLabel(data[0].patient_name)),
+    text: data[0].subscriber_status === 'active' ? TEXT.alreadyOn : TEXT.requested,
   });
 }
 
@@ -183,14 +245,20 @@ async function handleSetup(): Promise<Response> {
  */
 let cachedUsername: string | null = null;
 
-async function handleInfo(): Promise<Response> {
+/** Имя бота из getMe — на время жизни экземпляра функции. Неудачу не запоминаем. */
+async function botUsername(): Promise<string | null> {
   if (!cachedUsername) {
     const me = await telegram('getMe', {});
     const result = me.result as Record<string, unknown> | undefined;
     cachedUsername = typeof result?.username === 'string' ? result.username : null;
   }
-  return new Response(JSON.stringify({ username: cachedUsername }), {
-    status: cachedUsername ? 200 : 502,
+  return cachedUsername;
+}
+
+async function handleInfo(): Promise<Response> {
+  const username = await botUsername();
+  return new Response(JSON.stringify({ username }), {
+    status: username ? 200 : 502,
     headers: { 'Content-Type': 'application/json' },
   });
 }

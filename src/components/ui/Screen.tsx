@@ -26,19 +26,32 @@ export function Screen({
   tint?: string;
 }>) {
   const insets = useSafeAreaInsets();
-  const padding = {
-    paddingTop: insets.top + space(3),
-    paddingHorizontal: space(5),
-  };
+  const sides = { paddingHorizontal: space(5) };
 
   return (
     <View style={{ flex: 1, backgroundColor: tint }}>
       {background}
       {scroll ? (
         <ScrollView
-          style={{ flex: 1 }}
+          style={{
+            flex: 1,
+            // Верхняя безопасная зона отдана рамке прокрутки, а не содержимому.
+            // Отступ внутри содержимого спасал только непрокрученный экран:
+            // стоило пролистнуть «Sozlamalar» или «Kasallik tarixi», и строки
+            // уезжали под часы и значки сети. ScrollView обрезает содержимое по
+            // своим границам, поэтому текст теперь исчезает под кромкой
+            // статус-бара, а не наползает на него.
+            //
+            // Подложка поверх прокрутки обошлась бы дороже: её пришлось бы
+            // рисовать выше содержимого, и она закрыла бы живые формы — ровная
+            // полоса сверху на каждом экране. Здесь формы остаются ниже и
+            // продолжаются под статус-баром. Цена — видимая высота списка
+            // меньше на insets.top.
+            marginTop: insets.top,
+          }}
           contentContainerStyle={{
-            ...padding,
+            ...sides,
+            paddingTop: space(3),
             // Запас снизу под панель вкладок: она перекрывает конец
             // прокрутки, а последним там обычно стоит действие.
             paddingBottom: space(24) + (footer ? 0 : insets.bottom),
@@ -49,7 +62,11 @@ export function Screen({
           {children}
         </ScrollView>
       ) : (
-        <View style={{ flex: 1, ...padding, gap: space(4) }}>{children}</View>
+        // Непрокручиваемому экрану хватает отступа: содержимому некуда ехать,
+        // наползти на статус-бар оно не может.
+        <View style={{ flex: 1, ...sides, paddingTop: insets.top + space(3), gap: space(4) }}>
+          {children}
+        </View>
       )}
       {footer ? (
         <View

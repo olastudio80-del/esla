@@ -3,9 +3,12 @@ import * as Sharing from 'expo-sharing';
 
 import { checkinsForMedicalCard } from '@/db/checkins';
 import { listConditions } from '@/db/documents';
+import { getEmergencyProfile, type EmergencyProfile } from '@/db/emergency';
 import { listMedications } from '@/db/medications';
 import { translate } from '@/i18n';
+import { checkinNote } from '@/lib/checkinNote';
 import { dateKey, hhmm, timeOf } from '@/lib/date';
+import { ageFrom, bloodLine, formatBirthDate } from '@/lib/emergencyCard';
 import type { Lang } from '@/store/prefs';
 import { symptomById } from '@/data/symptoms';
 
@@ -41,6 +44,8 @@ export type MedicalCardData = {
   }[];
   checkins: Awaited<ReturnType<typeof checkinsForMedicalCard>>;
   alarms: Awaited<ReturnType<typeof checkinsForMedicalCard>>;
+  /** Анкета для скорой: группа крови, операции, контакты, врач. */
+  profile: EmergencyProfile;
 };
 
 /**
@@ -53,16 +58,21 @@ export async function collectMedicalCard(
   patientName: string,
   birthYear: number | null,
 ): Promise<MedicalCardData> {
-  const [meds, diagnoses, allergies, checkins] = await Promise.all([
+  const [meds, diagnoses, allergies, checkins, profile] = await Promise.all([
     listMedications(),
     listConditions('diagnosis'),
     listConditions('allergy'),
     checkinsForMedicalCard(30),
+    getEmergencyProfile(),
   ]);
 
   return {
-    patientName,
-    age: birthYear ? new Date().getFullYear() - birthYear : null,
+    // Ф.И.О. из анкеты важнее имени из приветствия: скорой нужно как в документах.
+    patientName: profile.fullName || patientName,
+    age:
+      (profile.birthDate ? ageFrom(profile.birthDate, dateKey()) : null) ??
+      (birthYear ? new Date().getFullYear() - birthYear : null),
+    profile,
     allergies: allergies.map((a) => a.label),
     diagnoses: diagnoses.map((d) => d.label),
     medications: meds.map((med) => ({
@@ -88,14 +98,31 @@ export async function buildMedicalCardHtml(input: MedicalCardInput): Promise<str
   const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
     translate(lang, key, params);
 
-  const [meds, diagnoses, allergies, checkins] = await Promise.all([
+  const [meds, diagnoses, allergies, checkins, profile] = await Promise.all([
     listMedications(),
     listConditions('diagnosis'),
     listConditions('allergy'),
     checkinsForMedicalCard(30),
+    getEmergencyProfile(),
   ]);
 
-  const age = input.birthYear ? new Date().getFullYear() - input.birthYear : null;
+  const fullName = profile.fullName || input.patientName;
+  const age =
+    (profile.birthDate ? ageFrom(profile.birthDate, dateKey()) : null) ??
+    (input.birthYear ? new Date().getFullYear() - input.birthYear : null);
+  // Строка шаблона: подпись и значение; пустое значение — «не указано», чтобы
+  // врач видел, что поле было, а не гадал, забыли ли его.
+  const row = (label: string, value: string) =>
+    `<tr><th class="field">${esc(label)}</th><td>${
+      value.trim() ? esc(value) : `<span class="muted">${esc(t('emNotFilled'))}</span>`
+    }</td></tr>`;
+  const contactLine = (contact: EmergencyProfile['contact1']) =>
+    [contact.name, contact.phone, contact.relation].filter((part) => part.trim()).join(' · ');
+  const birth = profile.birthDate
+    ? `${formatBirthDate(profile.birthDate)}${age != null ? ` (${t('years', { n: age })})` : ''}`
+    : age != null
+      ? t('years', { n: age })
+      : '';
   const alarms = checkins.filter((c) => c.alarm);
 
   const medRows = meds
@@ -129,10 +156,15 @@ export async function buildMedicalCardHtml(input: MedicalCardInput): Promise<str
         .join(', ');
       const feeling =
         c.feeling === 'good' ? t('feelingGood') : c.feeling === 'ok' ? t('feelingOk') : t('feelingBad');
+      // Заметка с уточнениями («в области затылка, с сегодняшнего дня») —
+      // там, где они есть; у прежних записей остаётся перечень симптомов.
+      const described = c.details.length > 0 ? checkinNote(c, lang) : symptoms;
       return `<tr${c.alarm ? ' class="alarm"' : ''}>
-        <td>${esc(c.created_at.slice(0, 10))} ${esc(timeOf(c.created_at))}</td>
+        <td>${esc(formatBirthDate(c.created_at.slice(0, 10)))} ${esc(timeOf(c.created_at))}</td>
         <td>${esc(feeling)}</td>
-        <td>${esc(symptoms || '—')}${c.severity ? ` (${c.severity}/5)` : ''}</td>
+        <td>${esc(described || '—')}${
+          c.severity && c.details.length === 0 ? ` (${c.severity}/5)` : ''
+        }</td>
         <td>${esc(c.note ?? '')}</td>
       </tr>`;
     })
@@ -149,12 +181,13 @@ export async function buildMedicalCardHtml(input: MedicalCardInput): Promise<str
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(t('emergencyTitle'))} — ${esc(input.patientName || 'esla')}</title>
+<title>${esc(t('emCardHeading'))} — ${esc(fullName || 'esla')}</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
          color: #3B2D43; margin: 0; padding: 28px; font-size: 14px; line-height: 1.5; }
   h1 { font-size: 22px; margin: 0 0 4px; }
+  h3 { font-size: 14px; margin: 14px 0 4px; }
   h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em;
        color: #6E5E76; margin: 24px 0 8px; border-bottom: 1px solid #E4D4C7; padding-bottom: 6px; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
@@ -163,6 +196,8 @@ export async function buildMedicalCardHtml(input: MedicalCardInput): Promise<str
   table { width: 100%; border-collapse: collapse; margin-top: 4px; }
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #ECDDCF; vertical-align: top; }
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6E5E76; }
+  th.field { width: 38%; text-transform: none; letter-spacing: 0; font-size: 14px; }
+  .kicker { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #AB5963; font-weight: 700; }
   ul { margin: 4px 0; padding-left: 20px; }
   .warn { background: #F8D6D4; border-radius: 10px; padding: 12px 14px; margin-top: 8px; }
   tr.alarm td { background: #F8D6D4; }
@@ -172,19 +207,33 @@ export async function buildMedicalCardHtml(input: MedicalCardInput): Promise<str
 <body>
   <div class="head">
     <div>
-      <h1>${esc(input.patientName || '—')}</h1>
-      <p class="muted">${age != null ? esc(t('years', { n: age })) : ''}</p>
+      <div class="kicker">Emergency medical information</div>
+      <h1>${esc(t('emCardHeading'))}</h1>
     </div>
     <div class="brand">esla</div>
   </div>
 
-  <h2>${esc(t('allergies'))}</h2>
-  ${list(allergies, t('noAllergies'))}
+  <h2>1. ${esc(t('emPersonal'))}</h2>
+  <table><tbody>
+    ${row(t('emFullName'), fullName)}
+    ${row(t('emBirthDate'), birth)}
+    ${row(t('emBloodGroup'), bloodLine(profile.bloodGroup, ''))}
+    ${row(t('emRh'), profile.bloodGroup && profile.rh ? (profile.rh === '+' ? t('emRhPlus') : t('emRhMinus')) : '')}
+    ${row(t('emPhone'), profile.phone)}
+  </tbody></table>
 
-  <h2>${esc(t('diagnoses'))}</h2>
-  ${list(diagnoses, t('notSet'))}
+  <h2>2. ${esc(t('emHistory'))}</h2>
+  <h3>${esc(t('emChronic'))}</h3>
+  ${list(diagnoses, t('emNotFilled'))}
 
-  <h2>${esc(t('medicinesTitle'))}</h2>
+  <h3>${esc(t('allergies'))}</h3>
+  ${
+    allergies.length > 0
+      ? `<div class="warn">${list(allergies, '')}</div>`
+      : `<p class="muted">${esc(t('noAllergies'))}</p>`
+  }
+
+  <h3>${esc(t('emMedsNow'))}</h3>
   ${
     meds.length > 0
       ? `<table><thead><tr>
@@ -196,11 +245,28 @@ export async function buildMedicalCardHtml(input: MedicalCardInput): Promise<str
       : `<p class="muted">${esc(t('noMedicines'))}</p>`
   }
 
+  <table><tbody>
+    ${row(t('emOperations'), profile.operations)}
+    ${row(t('emOther'), profile.otherConditions)}
+  </tbody></table>
+
+  <h2>3. ${esc(t('emContacts'))}</h2>
+  <table><tbody>
+    ${row(t('emContactN', { n: 1 }), contactLine(profile.contact1))}
+    ${row(t('emContactN', { n: 2 }), contactLine(profile.contact2))}
+  </tbody></table>
+
+  <h2>4. ${esc(t('emExtra'))}</h2>
+  <table><tbody>
+    ${row(t('emDoctor'), profile.doctor)}
+    ${row(t('emNotes'), profile.notes)}
+  </tbody></table>
+
   ${
     alarms.length > 0
       ? `<div class="warn"><b>${esc(t('alarmTitle'))}</b><br>${esc(
           alarms
-            .map((a) => `${a.created_at.slice(0, 10)}: ${a.symptoms.map((id) => {
+            .map((a) => `${formatBirthDate(a.created_at.slice(0, 10))}: ${a.symptoms.map((id) => {
               const s = symptomById(id);
               return s ? (lang === 'ru' ? s.ru : s.uz) : id;
             }).join(', ')}`)
@@ -219,12 +285,6 @@ export async function buildMedicalCardHtml(input: MedicalCardInput): Promise<str
            <th>${esc(t('noteQuestion'))}</th>
          </tr></thead><tbody>${checkinRows}</tbody></table>`
       : `<p class="muted">${esc(t('noCheckins'))}</p>`
-  }
-
-  ${
-    input.emergencyContact
-      ? `<h2>${esc(t('emergencyContact'))}</h2><p>${esc(input.emergencyContact)}</p>`
-      : ''
   }
 
   <footer>

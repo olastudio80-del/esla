@@ -101,7 +101,12 @@ function OwnMedicines() {
       ) : (
         <>
           {items.map((med) => (
-            <MedicineCard key={med.id} med={med} onRemove={() => confirmRemove(med)} />
+            <MedicineCard
+              key={med.id}
+              med={med}
+              onRemove={() => confirmRemove(med)}
+              onEdit={() => router.push({ pathname: '/medicine/add', params: { id: String(med.id) } })}
+            />
           ))}
           {items.length > 1 ? (
             <InteractionWarning findings={findings} hasManualEntries={hasManual} />
@@ -119,7 +124,15 @@ function OwnMedicines() {
   }
 }
 
-function MedicineCard({ med, onRemove }: { med: Medication; onRemove: () => void }) {
+function MedicineCard({
+  med,
+  onRemove,
+  onEdit,
+}: {
+  med: Medication;
+  onRemove: () => void;
+  onEdit: () => void;
+}) {
   const { t } = useT();
   const labels = useLabels();
   const details = labels.doseDetails(med.form, med.meal);
@@ -189,6 +202,11 @@ function MedicineCard({ med, onRemove }: { med: Medication; onRemove: () => void
           ))}
         </View>
       ) : null}
+
+      {/* Время, дозировку и срок меняют здесь, а не удаляя лекарство: удаление
+          стирало бы и привычный список, и связь приёмов с расписанием. */}
+      <Gap size={3} />
+      <Button label={t('edit')} icon="pencil" variant="soft" onPress={onEdit} />
     </Card>
   );
 }

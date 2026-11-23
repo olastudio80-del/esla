@@ -1,23 +1,27 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 
 import { InteractionWarning } from '@/components/InteractionWarning';
+import { TimeList, type TimeValue } from '@/components/TimeList';
 import { Button, Gap, IconButton, Pill } from '@/components/ui/Button';
 import { Caption, Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { Screen } from '@/components/ui/Screen';
-import { TimeGrid, type TimeValue } from '@/components/ui/TimeGrid';
 import { Txt } from '@/components/ui/Txt';
-import { createMedication, listMedications } from '@/db/medications';
+import {
+  createMedication,
+  getMedication,
+  listMedications,
+  updateMedication,
+} from '@/db/medications';
 import type { Meal } from '@/db/types';
 import { findInteractions, type InteractionFinding } from '@/data/interactions';
 import { searchCatalog, type CatalogEntry } from '@/data/medicines';
 import { pushPatientState } from '@/features/cloud/sync';
 import { rescheduleAll, requestPermission } from '@/features/notifications';
 import { useT } from '@/i18n';
-import { hhmm } from '@/lib/date';
 import { useLabels } from '@/lib/labels';
 import { usePrefs } from '@/store/prefs';
 import { color, space } from '@/theme/tokens';
@@ -29,6 +33,9 @@ import { color, space } from '@/theme/tokens';
  * выбирает число, приложение расставляет часы — и их можно поправить.
  * Времена выбраны так, чтобы промежутки были ровными, а ночью не будило.
  */
+/** Готовые сроки курса; любой другой показывается в поле «своё число». */
+const COURSE_PRESETS = [7, 14, 30, 60];
+
 const SCHEDULES: Record<number, TimeValue[]> = {
   1: [{ hour: 9, minute: 0 }],
   2: [
@@ -52,6 +59,20 @@ export default function AddMedicineScreen() {
   const { t } = useT();
   const { prefs } = usePrefs();
   const labels = useLabels();
+  // ?id=5 — правка уже заведённого лекарства тем же экраном. Раньше
+  // поменять время можно было только удалив лекарство и заведя заново.
+  const params = useLocalSearchParams<{ id?: string }>();
+  const editId = params.id ? Number(params.id) : null;
+  /**
+   * Что было сохранено. Форма выпуска и действующее вещество остаются
+   * при правке, пока название не трогали: иначе после смены времени
+   * пропала бы проверка сочетаний.
+   */
+  const [original, setOriginal] = useState<{
+    name: string;
+    form: string | null;
+    catalogId: string | null;
+  } | null>(null);
 
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<CatalogEntry | null>(null);
@@ -60,7 +81,6 @@ export default function AddMedicineScreen() {
   const [meal, setMeal] = useState<Meal>('any');
   const [courseDays, setCourseDays] = useState<number | null>(null);
   const [customDays, setCustomDays] = useState('');
-  const [pickingTime, setPickingTime] = useState(false);
   const [saving, setSaving] = useState(false);
   /**
    * Результат проверки вместе с препаратом, для которого он получен.
@@ -76,7 +96,34 @@ export default function AddMedicineScreen() {
 
   // Подсказки ищем только пока препарат не выбран: после выбора список
   // поверх заполненного поля только мешает.
-  const hits = useMemo(() => (picked ? [] : searchCatalog(name)), [name, picked]);
+  // При правке сохранённое название подсказками не обрастает — его не меняли.
+  const untouched = original !== null && name === original.name;
+  const hits = useMemo(
+    () => (picked || untouched ? [] : searchCatalog(name)),
+    [name, picked, untouched],
+  );
+
+  useEffect(() => {
+    if (editId === null || !Number.isFinite(editId)) return;
+    let alive = true;
+    getMedication(editId)
+      .then((med) => {
+        if (!alive || !med) return;
+        setOriginal({ name: med.name, form: med.form, catalogId: med.catalog_id });
+        setName(med.name);
+        setDosage(med.dosage ?? '');
+        setTimes(med.times.map(({ hour, minute }) => ({ hour, minute })));
+        setMeal(med.meal);
+        setCourseDays(med.course_days);
+        if (med.course_days !== null && !COURSE_PRESETS.includes(med.course_days)) {
+          setCustomDays(String(med.course_days));
+        }
+      })
+      .catch((error) => console.warn('[esla] лекарство для правки не прочитано', error));
+    return () => {
+      alive = false;
+    };
+  }, [editId]);
 
   // Сочетания проверяем, как только известно действующее вещество.
   useEffect(() => {
@@ -85,8 +132,10 @@ export default function AddMedicineScreen() {
 
     let alive = true;
     listMedications()
-      .then((existing) => {
+      .then((all) => {
         if (!alive) return;
+        // Правленое лекарство с самим собой не сравниваем.
+        const existing = all.filter((m) => m.id !== editId);
         setChecked({
           for: entry.name,
           hasManual: existing.some((m) => !m.catalog_id),
@@ -100,7 +149,7 @@ export default function AddMedicineScreen() {
     return () => {
       alive = false;
     };
-  }, [picked]);
+  }, [picked, editId]);
 
   const canSave = name.trim().length >= 2 && times.length > 0;
 
@@ -112,10 +161,10 @@ export default function AddMedicineScreen() {
         <IconButton name="left" label={t('back')} onPress={() => router.back()} />
         <View style={{ flex: 1 }}>
           <Txt variant="title" weight="display">
-            {t('addMedicine')}
+            {t(editId !== null ? 'editMedicine' : 'addMedicine')}
           </Txt>
           <Txt variant="caption" color={color.inkSoft}>
-            {t('addMedicineSubtitle')}
+            {t(editId !== null ? 'editMedicineSubtitle' : 'addMedicineSubtitle')}
           </Txt>
         </View>
       </View>
@@ -176,7 +225,7 @@ export default function AddMedicineScreen() {
         </Card>
       ) : null}
 
-      {name.trim().length >= 2 && hits.length === 0 && !picked ? (
+      {name.trim().length >= 2 && hits.length === 0 && !picked && !untouched ? (
         <Txt variant="caption" color={color.inkSoft}>
           {t('catalogEmpty')}
         </Txt>
@@ -192,11 +241,25 @@ export default function AddMedicineScreen() {
 
       <Input
         label={t('dosage')}
-        placeholder={picked?.strengths[0] ?? '500 мг'}
+        // Пока препарат не выбран, подсказка наша — и обязана быть на языке
+        // интерфейса. Как только препарат выбран, в подсказке стоит первая
+        // дозировка из госреестра и переписывать её мы не вправе.
+        placeholder={picked?.strengths[0] ?? t('dosagePlaceholder')}
         value={dosage}
         onChangeText={setDosage}
       />
 
+      {/*
+        Дозировки показываем ровно так, как они записаны в государственном
+        реестре, — в том числе кириллицей («5 мг»), и в узбекском интерфейсе
+        тоже. Это не наш текст: в src/data/registry.json 2422 из 2520 значений
+        кириллические, и среди них не только единицы, но и описания
+        («0,9 % раствор натрия хлорида 10 мл»). Переписать их латиницей
+        значило бы придумать данные, которых в реестре нет, и разойтись с
+        упаковкой и рецептом, с которых человек их и переписывает. Если такое
+        решение когда-нибудь примут, менять надо выгрузку в scripts/, а не
+        этот экран.
+      */}
       {picked && picked.strengths.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View style={{ flexDirection: 'row', gap: space(2) }}>
@@ -234,41 +297,11 @@ export default function AddMedicineScreen() {
             />
           ))}
         </View>
-        <Txt variant="caption" color={color.inkSoft}>
-          {t('timesHint')}
-        </Txt>
       </View>
 
       <View style={{ gap: space(3) }}>
         <Caption>{t('intakeTime')}</Caption>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
-          {times
-            .slice()
-            .sort((a, b) => a.hour - b.hour || a.minute - b.minute)
-            .map((time) => (
-              <Pill
-                key={hhmm(time.hour, time.minute)}
-                label={hhmm(time.hour, time.minute)}
-                selected
-                onPress={() => removeTime(time)}
-              />
-            ))}
-          {!pickingTime ? (
-            <Pill label={`+ ${t('addTime')}`} onPress={() => setPickingTime(true)} tint={color.card} />
-          ) : null}
-        </View>
-
-        {pickingTime ? (
-          <Card tint={color.app}>
-            <TimeGrid
-              onAdd={(value) => {
-                addTime(value);
-                setPickingTime(false);
-              }}
-              onCancel={() => setPickingTime(false)}
-            />
-          </Card>
-        ) : null}
+        <TimeList times={times} onChange={setTimes} />
       </View>
 
       <View style={{ gap: space(3) }}>
@@ -299,6 +332,7 @@ export default function AddMedicineScreen() {
             tint={color.peachSoft}
           />
           {[
+            // Порядок как в COURSE_PRESETS.
             { days: 7, label: t('courseDays', { n: 7 }) },
             { days: 14, label: t('courseDays', { n: 14 }) },
             { days: 30, label: t('courseMonth') },
@@ -345,36 +379,24 @@ export default function AddMedicineScreen() {
     );
   }
 
-  function addTime(value: TimeValue) {
-    setTimes((prev) =>
-      prev.some((x) => x.hour === value.hour && x.minute === value.minute)
-        ? prev
-        : [...prev, value],
-    );
-  }
-
-  function removeTime(value: TimeValue) {
-    setTimes((prev) =>
-      prev.filter((x) => !(x.hour === value.hour && x.minute === value.minute)),
-    );
-  }
-
   async function save() {
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      await createMedication({
+      const input = {
         name,
         dosage: dosage || null,
-        form: picked?.form ?? null,
+        form: picked ? picked.form : untouched && original ? original.form : null,
         meal,
         courseDays,
         // Храним действующее вещество: оно переживёт смену торговой марки,
         // говорит помощнику, что именно человек принимает, и по нему
         // проверяются сочетания.
-        catalogId: picked?.inn ?? null,
+        catalogId: picked ? picked.inn : untouched && original ? original.catalogId : null,
         times,
-      });
+      };
+      if (editId !== null) await updateMedication(editId, input);
+      else await createMedication(input);
 
       // План уходит наверх сразу, не дожидаясь первой отметки приёма:
       // иначе сервер не знал бы, что доза вообще планировалась, и не смог
@@ -385,7 +407,13 @@ export default function AddMedicineScreen() {
       // лекарство и ждёт напоминаний — просьба понятна по контексту.
       const granted = await requestPermission();
       if (granted) {
-        await rescheduleAll(prefs.lang);
+        const report = await rescheduleAll(prefs.lang);
+        if (report.failed.length > 0) {
+          Alert.alert(
+            t('remindersFailed'),
+            t('remindersFailedHint', { names: report.failed.join(', ') }),
+          );
+        }
       } else {
         Alert.alert(t('notificationsOff'), t('notificationsDeniedHint'));
       }

@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 
 import { archiveMedication, listMedications } from '@/db/medications';
 import type { Medication } from '@/db/types';
+import { pushPatientState } from '@/features/cloud/sync';
 import { rescheduleAll } from '@/features/notifications';
 import { usePrefs } from '@/store/prefs';
 
@@ -36,6 +37,14 @@ export function useMedications() {
       await archiveMedication(id);
       await reload();
       await rescheduleAll(prefs.lang);
+      // План наверху обновляем сразу, не дожидаясь получасовой паузы
+      // главного экрана: иначе приёмы убранного лекарства оставались там
+      // «ожидаемыми», и близким с клиникой уходило «не отметил приём» о том,
+      // что человек больше не принимает. Личность здесь не создаётся, а
+      // согласие отправка проверяет сама.
+      void pushPatientState(null).catch((error) => {
+        console.warn('[esla] план после удаления лекарства не отправлен', error);
+      });
     },
     [reload, prefs.lang],
   );

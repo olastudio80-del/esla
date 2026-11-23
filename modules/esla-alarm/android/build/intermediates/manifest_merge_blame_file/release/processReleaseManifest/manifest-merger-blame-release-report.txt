@@ -1,0 +1,97 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="uz.esla.alarm" >
+4
+5    <uses-sdk android:minSdkVersion="26" />
+5-->INJECTED
+5-->INJECTED
+6    <!--
+7       Окно будильника поверх экрана блокировки. На Android 14+ человек может
+8       отозвать это разрешение в настройках — экран настройки телефона это видит.
+9    -->
+10    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+10-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:4:3-79
+10-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:4:20-76
+11    <uses-permission android:name="android.permission.WAKE_LOCK" />
+11-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:5:3-66
+11-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:5:20-63
+12    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+12-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:6:3-79
+12-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:6:20-76
+13    <!-- Системный вопрос «не ограничивать батарею» одной кнопкой. -->
+14    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+14-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:8:3-93
+14-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:8:20-90
+15
+16    <!-- Приложения браслетов: нужно знать, стоят ли они, чтобы открыть нужное. -->
+17    <queries>
+17-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:11:3-16:13
+18        <package android:name="com.xiaomi.wearable" />
+18-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:12:5-51
+18-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:12:14-48
+19        <package android:name="com.mi.health" />
+19-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:13:5-45
+19-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:13:14-42
+20        <package android:name="com.xiaomi.hm.health" />
+20-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:14:5-52
+20-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:14:14-49
+21        <package android:name="com.huami.watch.hmwatchmanager" />
+21-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:15:5-62
+21-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:15:14-59
+22    </queries>
+23
+24    <application>
+24-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:18:3-40:17
+25        <receiver
+25-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:19:5-72
+26            android:name="uz.esla.alarm.AlarmReceiver"
+26-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:19:15-44
+27            android:exported="false" />
+27-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:19:45-69
+28
+29        <!-- После перезагрузки телефон забывает все будильники: ставим заново. -->
+30        <receiver
+30-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:22:5-27:16
+31            android:name="uz.esla.alarm.BootReceiver"
+31-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:22:15-43
+32            android:exported="true" >
+32-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:22:44-67
+33            <intent-filter>
+33-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:23:7-26:23
+34                <action android:name="android.intent.action.BOOT_COMPLETED" />
+34-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:24:9-71
+34-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:24:17-68
+35                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+35-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:25:9-76
+35-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:25:17-73
+36            </intent-filter>
+37        </receiver>
+38
+39        <activity
+39-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:29:5-37:37
+40            android:name="uz.esla.alarm.AlarmActivity"
+40-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:30:7-36
+41            android:excludeFromRecents="true"
+41-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:32:7-40
+42            android:exported="false"
+42-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:31:7-31
+43            android:launchMode="singleInstance"
+43-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:33:7-42
+44            android:showWhenLocked="true"
+44-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:34:7-36
+45            android:taskAffinity=""
+45-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:35:7-30
+46            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+46-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:36:7-75
+47            android:turnScreenOn="true" />
+47-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:37:7-34
+48
+49        <service
+49-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:39:5-74
+50            android:name="uz.esla.alarm.AlarmTaskService"
+50-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:39:14-46
+51            android:exported="false" />
+51-->D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:39:47-71
+52    </application>
+53
+54</manifest>

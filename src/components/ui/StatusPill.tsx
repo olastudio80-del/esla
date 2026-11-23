@@ -20,6 +20,31 @@ const LABEL = {
   skipped: 'doseSkip',
 } as const;
 
+const TEXT_COLOR: Record<DoseStatus, string> = {
+  taken: semantic.doseTakenText,
+  planned: color.inkSoft,
+  missed: color.roseText,
+  skipped: color.inkSoft,
+};
+
+/**
+ * Статус строкой под названием лекарства — для списков.
+ *
+ * Плашка справа от названия отнимала у него половину строки: «Метформин»
+ * рвался посреди слова, а при крупном шрифте от названия оставалось шесть
+ * букв. Строка под названием места у него не забирает.
+ *
+ * @param detail подпись вместо слова статуса: «принято в 09:12»
+ */
+export function StatusText({ status, detail }: { status: DoseStatus; detail?: string }) {
+  const { t } = useT();
+  return (
+    <Txt variant="caption" weight="semibold" color={TEXT_COLOR[status]}>
+      {detail ?? t(LABEL[status])}
+    </Txt>
+  );
+}
+
 /** Статус дозы: цвет и слово, не только цвет — на случай плохого зрения. */
 export function StatusPill({ status }: { status: DoseStatus }) {
   const { t } = useT();

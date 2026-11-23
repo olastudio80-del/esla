@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="uz.esla.alarm" >
+
+    <uses-sdk android:minSdkVersion="26" />
+    <!--
+       Окно будильника поверх экрана блокировки. На Android 14+ человек может
+       отозвать это разрешение в настройках — экран настройки телефона это видит.
+    -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Системный вопрос «не ограничивать батарею» одной кнопкой. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- Приложения браслетов: нужно знать, стоят ли они, чтобы открыть нужное. -->
+    <queries>
+        <package android:name="com.xiaomi.wearable" />
+        <package android:name="com.mi.health" />
+        <package android:name="com.xiaomi.hm.health" />
+        <package android:name="com.huami.watch.hmwatchmanager" />
+    </queries>
+
+    <application>
+        <receiver
+            android:name="uz.esla.alarm.AlarmReceiver"
+            android:exported="false" />
+
+        <!-- После перезагрузки телефон забывает все будильники: ставим заново. -->
+        <receiver
+            android:name="uz.esla.alarm.BootReceiver"
+            android:exported="true" >
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name="uz.esla.alarm.AlarmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+            android:turnScreenOn="true" />
+
+        <service
+            android:name="uz.esla.alarm.AlarmTaskService"
+            android:exported="false" />
+    </application>
+
+</manifest>

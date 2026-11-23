@@ -15,6 +15,11 @@
  * реальное время было бы обманом в медицинском приложении.
  */
 
+import type { SourceReport } from '@/lib/healthDiagnosis';
+import type { HealthWeek } from '@/lib/healthHistory';
+
+export type { HealthWeek, HeartDay, OxygenDay } from '@/lib/healthHistory';
+
 export type HealthState =
   /** Разрешения есть, можно читать. */
   | 'ready'
@@ -35,6 +40,9 @@ export type VitalSample = {
   source?: string | null;
 };
 
+/** Показатели, которые читаются у браслета по отдельности. */
+export type HealthField = 'heartRate' | 'steps' | 'sleepMinutes' | 'oxygen' | 'hrvMs';
+
 export type HealthSnapshot = {
   /** Последнее измерение пульса. */
   heartRate: VitalSample | null;
@@ -42,13 +50,55 @@ export type HealthSnapshot = {
   steps: VitalSample | null;
   /** Сон за прошлую ночь, в минутах. */
   sleepMinutes: VitalSample | null;
+  /** Кислород в крови (SpO2), проценты: последнее измерение за сутки. */
+  oxygen: VitalSample | null;
+  /**
+   * Вариабельность пульса в миллисекундах: последнее измерение за сутки.
+   *
+   * На экран и в облако это число не попадает никогда: само по себе оно
+   * ничего не говорит (у пожилых оно низкое всегда). Из него телефон
+   * считает оценку напряжения относительно обычного для этого человека —
+   * см. src/lib/stress.ts.
+   */
+  hrvMs: VitalSample | null;
+  /**
+   * Показатели, чтение которых сейчас сорвалось: сбой Health Connect или
+   * HealthKit, а не «записей нет». У них здесь стоит null, но это не
+   * «данных нет»: экран оставляет прежнее значение и говорит, что
+   * проверить не вышло, а наверх такой показатель не уходит вовсе —
+   * иначе сбой чтения стирал бы у близких последний пульс.
+   */
+  unread?: readonly HealthField[];
 };
 
 export const EMPTY_SNAPSHOT: HealthSnapshot = {
   heartRate: null,
   steps: null,
   sleepMinutes: null,
+  oxygen: null,
+  hrvMs: null,
 };
+
+/**
+ * Какие из необязательных показателей приложению читать не разрешено.
+ *
+ * Экрану это нужно, чтобы не писать «данных пока нет» там, где данных нет
+ * потому, что их не разрешали читать: первое лечится ожиданием, второе —
+ * одной кнопкой. stress — это разрешение на вариабельность пульса, из
+ * которой считается оценка напряжения.
+ */
+export type MissingReadings = {
+  oxygen: boolean;
+  stress: boolean;
+  /**
+   * Читать браслет при закрытом приложении не разрешено. Без этого
+   * близкие и клиника видят показатели только на момент, когда человек
+   * открывал приложение. Есть только на Android.
+   */
+  background?: boolean;
+};
+
+export const NONE_MISSING: MissingReadings = { oxygen: false, stress: false };
 
 export type HealthProvider = {
   /** Что именно читаем — для честной подписи в интерфейсе. */
@@ -57,8 +107,32 @@ export type HealthProvider = {
   check(): Promise<HealthState>;
   /** Запросить разрешения. true — дали. */
   request(): Promise<boolean>;
+  /**
+   * Что ещё можно попросить сверх выданного: кислород и вариабельность
+   * пульса появились позже пульса, шагов и сна, и у тех, кто подключил
+   * браслет раньше, их никто не спрашивал. Состояние 'ready' от них не
+   * зависит — браслет без этих датчиков работает как раньше.
+   */
+  missingOptional(): Promise<MissingReadings>;
+  /**
+   * Можно ли читать показатели, пока приложение закрыто. Ничего не
+   * спрашивает. Фоновая отправка без этого браслет не трогает вовсе.
+   */
+  backgroundAllowed(): Promise<boolean>;
   /** Открыть системные настройки источника данных. */
   openSettings(): Promise<void>;
   /** Прочитать показатели. Пустые поля означают «данных нет». */
   read(): Promise<HealthSnapshot>;
+  /**
+   * Последние семь дней по дням — для графиков на экране показателей. День
+   * без записей и показатель, который прочитать не вышло, здесь выглядят
+   * одинаково: пустым столбиком. Наверх неделя не уходит.
+   */
+  week(): Promise<HealthWeek>;
+  /**
+   * Что лежит в хранилище за три дня и какие приложения это написали — для
+   * разбора «почему от браслета ничего нет». Есть только на Android: Apple
+   * не сообщает, что именно разрешено читать.
+   */
+  sources?(): Promise<SourceReport[]>;
 };

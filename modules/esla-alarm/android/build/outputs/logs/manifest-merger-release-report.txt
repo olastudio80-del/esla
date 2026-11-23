@@ -1,0 +1,98 @@
+-- Merging decision tree log ---
+manifest
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:1:1-41:12
+INJECTED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:1:1-41:12
+	package
+		INJECTED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:1:11-69
+uses-permission#android.permission.USE_FULL_SCREEN_INTENT
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:4:3-79
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:4:20-76
+uses-permission#android.permission.WAKE_LOCK
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:5:3-66
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:5:20-63
+uses-permission#android.permission.RECEIVE_BOOT_COMPLETED
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:6:3-79
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:6:20-76
+uses-permission#android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:8:3-93
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:8:20-90
+queries
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:11:3-16:13
+package#com.xiaomi.wearable
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:12:5-51
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:12:14-48
+package#com.mi.health
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:13:5-45
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:13:14-42
+package#com.xiaomi.hm.health
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:14:5-52
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:14:14-49
+package#com.huami.watch.hmwatchmanager
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:15:5-62
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:15:14-59
+application
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:18:3-40:17
+receiver#uz.esla.alarm.AlarmReceiver
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:19:5-72
+	android:exported
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:19:45-69
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:19:15-44
+receiver#uz.esla.alarm.BootReceiver
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:22:5-27:16
+	android:exported
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:22:44-67
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:22:15-43
+intent-filter#action:name:android.intent.action.BOOT_COMPLETED+action:name:android.intent.action.MY_PACKAGE_REPLACED
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:23:7-26:23
+action#android.intent.action.BOOT_COMPLETED
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:24:9-71
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:24:17-68
+action#android.intent.action.MY_PACKAGE_REPLACED
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:25:9-76
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:25:17-73
+activity#uz.esla.alarm.AlarmActivity
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:29:5-37:37
+	android:turnScreenOn
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:37:7-34
+	android:excludeFromRecents
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:32:7-40
+	android:showWhenLocked
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:34:7-36
+	android:launchMode
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:33:7-42
+	android:exported
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:31:7-31
+	android:theme
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:36:7-75
+	android:taskAffinity
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:35:7-30
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:30:7-36
+service#uz.esla.alarm.AlarmTaskService
+ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:39:5-74
+	android:exported
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:39:47-71
+	android:name
+		ADDED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml:39:14-46
+uses-sdk
+INJECTED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml
+INJECTED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from D:\esla\modules\esla-alarm\android\src\main\AndroidManifest.xml
