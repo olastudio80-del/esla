@@ -504,8 +504,8 @@ export const uz = {
   locationAlwaysHint:
     'Batareyani biroz koʻproq sarflaydi. Yoniq paytda telefonda doimiy bildirishnoma turadi. Telefon qayta yoqilgach yoki esla yangilangach, u ilovani ochganingizda paydo boʻladi. Istalgan vaqtda oʻchirasiz.',
   // iOS постоянного уведомления не показывает — обещать его незачем.
-  locationAlwaysHintIos: 'Batareyani biroz koʻproq sarflaydi. Istalgan vaqtda oʻchirasiz.',
-  locationAlwaysOnHint: 'Joy ilova yopiq paytda ham yangilanib turadi.',
+  locationAlwaysHintIos: 'Batareyani koʻproq sarflaydi: joy har daqiqada yangilanadi, ekran burchagida koʻk belgi koʻrinadi. Istalgan vaqtda oʻchirasiz.',
+  locationAlwaysOnHint: 'Yoʻlda boʻlganingizda joy har daqiqada yangilanadi — ilova yopiq paytda ham.',
   // Перед системным экраном: Android 11+ уводит человека в настройки, и без
   // этой строки он не знает, что там нажать.
   locationAlwaysAsk:

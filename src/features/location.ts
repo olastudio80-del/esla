@@ -393,12 +393,23 @@ export const LOCATION_TASK = 'esla.location.always.v1';
 const ALWAYS_KEY = 'esla.location.always.lang.v1';
 
 /**
- * Не чаще раза в десять минут и только после перемещения на 150 метров.
- * Чаще незачем: близкому нужен район, а не след, а батарея у старого
- * телефона одна. Человек, который сидит дома, GPS не будит вовсе.
+ * Почти в реальном времени: раз в минуту, если человек сдвинулся хотя бы на
+ * 25 метров. Близкий, который ищет потерявшегося родителя, видит, где тот
+ * сейчас, а не где был десять минут назад. Сидит дома — новых точек нет:
+ * место то же, и GPS лишний раз не будится.
+ *
+ * Цена — батарея: на iPhone в фоне держится синяя метка геопозиции в углу
+ * экрана, на Android — уведомление «esla обновляет место».
  */
-const ALWAYS_INTERVAL_MS = 10 * 60 * 1000;
-const ALWAYS_DISTANCE_M = 150;
+const ALWAYS_INTERVAL_MS = 60 * 1000;
+const ALWAYS_DISTANCE_M = 25;
+
+/**
+ * Версия настроек фонового обновления. Поменялись интервалы — обновление,
+ * уже идущее на телефоне, перезапускается с новыми.
+ */
+const ALWAYS_OPTIONS = '2';
+const ALWAYS_OPTIONS_KEY = 'esla.location.always.options.v1';
 
 async function alwaysLang(): Promise<Lang | null> {
   try {
@@ -468,10 +479,12 @@ async function startAlways(lang: Lang): Promise<boolean> {
       timeInterval: ALWAYS_INTERVAL_MS,
       distanceInterval: ALWAYS_DISTANCE_M,
       mayShowUserSettingsDialog: false,
-      // iOS: человек не двигается — система сама усыпляет обновление, и
-      // синюю полосу «приложение использует геопозицию» не держим.
-      pausesUpdatesAutomatically: true,
-      showsBackgroundLocationIndicator: false,
+      // iOS: не усыплять обновление, когда человек остановился, — иначе оно
+      // просыпается с опозданием на минуты. Синяя метка честно показывает,
+      // что место передаётся.
+      pausesUpdatesAutomatically: false,
+      showsBackgroundLocationIndicator: true,
+      activityType: Location.ActivityType.Fitness,
       foregroundService: {
         notificationTitle: translate(lang, 'locationAlwaysNotifTitle'),
         notificationBody: translate(lang, 'locationAlwaysNotifBody'),
@@ -481,6 +494,7 @@ async function startAlways(lang: Lang): Promise<boolean> {
         killServiceOnDestroy: false,
       },
     });
+    await AsyncStorage.setItem(ALWAYS_OPTIONS_KEY, ALWAYS_OPTIONS).catch(() => {});
     return true;
   } catch (error) {
     console.warn('[esla] фоновое обновление места не запущено', error);
@@ -567,7 +581,10 @@ export function settleAlways(sharing: BackgroundSharing | null): Promise<boolean
       return false;
     }
     const lang = await storedLang();
-    if (lang !== startedIn || !(await alwaysRunning())) {
+    const options = await AsyncStorage.getItem(ALWAYS_OPTIONS_KEY).catch(() => null);
+    if (lang !== startedIn || options !== ALWAYS_OPTIONS || !(await alwaysRunning())) {
+      // Новые интервалы применяются только перезапуском.
+      if (options !== ALWAYS_OPTIONS) await stopAlways();
       if (await startAlways(lang)) await setAlwaysLang(lang);
     }
     return true;

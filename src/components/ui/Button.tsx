@@ -1,5 +1,12 @@
 import * as Haptics from 'expo-haptics';
-import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Icon, type IconName } from './Icon';
@@ -82,6 +89,9 @@ export function Button({
       disabled={inactive}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        // Нажали кнопку — клавиатура больше не нужна: на iPhone она сама не
+        // уходит и закрывает пол-экрана.
+        Keyboard.dismiss();
         onPress();
       }}
       onPressIn={() => {
@@ -148,6 +158,7 @@ export function Pill({
       accessibilityState={{ selected }}
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
+        Keyboard.dismiss();
         onPress();
       }}
       style={({ pressed }) => ({

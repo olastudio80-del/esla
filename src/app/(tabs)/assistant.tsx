@@ -311,6 +311,8 @@ export default function AssistantScreen() {
                 style={{ maxHeight: 240 }}
                 nestedScrollEnabled
                 persistentScrollbar
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="interactive"
                 contentContainerStyle={{ paddingRight: space(2) }}
               >
                 <Txt

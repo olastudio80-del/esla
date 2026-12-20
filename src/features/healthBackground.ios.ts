@@ -12,7 +12,7 @@ import { backgroundTick } from '@/features/backgroundTick';
  * iPhone: отправлять близким пульс и сон с браслета, когда esla закрыта.
  *
  * Mi Fitness или Apple Watch пишут в «Здоровье», и HealthKit будит esla
- * (фоновая доставка, не чаще раза в час — так решает iOS). Проснувшись,
+ * (фоновая доставка, сразу по записи; как часто — решает iOS). Проснувшись,
  * приложение делает тот же фоновый проход, что по тихому push: читает
  * «Здоровье» и передаёт состояние наблюдателям.
  *
@@ -24,8 +24,8 @@ const TYPES = [
   'HKCategoryTypeIdentifierSleepAnalysis',
 ] as const;
 
-/** Чаще этого не отправляем: пульс приходит пачками, а сервер и батарея не резиновые. */
-const MIN_GAP_MS = 10 * 60_000;
+/** Чаще раза в минуту не отправляем: пульс приходит пачками. */
+const MIN_GAP_MS = 60_000;
 
 let started = false;
 let lastRun = 0;
@@ -45,7 +45,10 @@ async function start(): Promise<void> {
     return;
   }
   for (const type of TYPES) {
-    await enableBackgroundDelivery(type, UpdateFrequency.hourly).catch((error) =>
+    // immediate — будить сразу, как данные записаны. Как часто на деле,
+    // решает iOS: обычно раз в несколько минут, когда часы или Mi Fitness
+    // сбросили новое в «Здоровье».
+    await enableBackgroundDelivery(type, UpdateFrequency.immediate).catch((error) =>
       console.warn('[esla] фоновая доставка не включена', type, error),
     );
     subscribeToChanges(type, () => {

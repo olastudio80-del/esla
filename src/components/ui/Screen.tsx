@@ -1,5 +1,5 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { color, space } from '@/theme/tokens';
@@ -55,18 +55,26 @@ export function Screen({
             // Запас снизу под панель вкладок: она перекрывает конец
             // прокрутки, а последним там обычно стоит действие.
             paddingBottom: space(24) + (footer ? 0 : insets.bottom),
-            gap: space(4),
           }}
           keyboardShouldPersistTaps="handled"
+          // Повёл пальцем по экрану — клавиатура уезжает вслед (iPhone) или
+          // прячется (Android). Нажатие на пустое место прячет её тоже.
+          keyboardDismissMode="interactive"
         >
+          <Pressable onPress={Keyboard.dismiss} accessible={false} style={{ gap: space(4) }}>
           {children}
+          </Pressable>
         </ScrollView>
       ) : (
         // Непрокручиваемому экрану хватает отступа: содержимому некуда ехать,
         // наползти на статус-бар оно не может.
-        <View style={{ flex: 1, ...sides, paddingTop: insets.top + space(3), gap: space(4) }}>
+        <Pressable
+          onPress={Keyboard.dismiss}
+          accessible={false}
+          style={{ flex: 1, ...sides, paddingTop: insets.top + space(3), gap: space(4) }}
+        >
           {children}
-        </View>
+        </Pressable>
       )}
       {footer ? (
         <View

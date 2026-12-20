@@ -84,7 +84,7 @@ function collectMedicines(doses: PatientDose[]): PatientView['medicines'] {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Как часто открытый экран наблюдателя перечитывает данные сам. */
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 30_000;
 
 /** Сколько часов увиденная тревога ещё стоит на экране вместо «всё спокойно». */
 const RECENT_ALARM_HOURS = 12;
