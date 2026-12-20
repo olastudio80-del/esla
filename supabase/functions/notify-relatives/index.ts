@@ -4,6 +4,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { sendPush } from './fcm.ts';
 import {
   alarmNotice,
+  fallNotice,
   label,
   missedNotice,
   pushBody,
@@ -61,7 +62,16 @@ const MISSED_WINDOW_MINUTES = 8 * 60;
 /** Не чаще раза в шесть часов: это сообщение, а не упрёк. */
 const MISSED_COOLDOWN_MINUTES = 6 * 60;
 
-type Kind = 'alarm' | 'silence' | 'missed' | 'test';
+/**
+ * Падение повторно не напоминает о себе почти никогда.
+ *
+ * Получасовая пауза здесь не ради тишины, а на случай, если человек упал
+ * дважды подряд: второе падение через полчаса — это новая беда, а не эхо
+ * первой.
+ */
+const FALL_COOLDOWN_MINUTES = 30;
+
+type Kind = 'alarm' | 'silence' | 'missed' | 'fall' | 'test';
 
 const service = () => createClient(SUPABASE_URL, SERVICE_KEY);
 
@@ -241,6 +251,38 @@ async function sweepMissed(): Promise<number> {
   return sent;
 }
 
+/**
+ * Созревшие тревоги о падении. Вызывается расписанием раз в пять минут.
+ *
+ * Телефон мог бы отправить и сам, когда истечёт отсрочка, но именно при
+ * настоящем падении на это нельзя рассчитывать: iOS выгружает приложение
+ * из памяти, и вместе с ним умер бы таймер. Поэтому отсрочку держит база,
+ * а телефон только ставит и снимает тревогу.
+ *
+ * Авторизации нет по той же причине, что и у общего обхода: посторонний
+ * вызов не выбирает, о ком писать, и не ускоряет ничего, кроме того, что
+ * и так случится через несколько минут.
+ */
+async function handleFalls(): Promise<Response> {
+  const db = service();
+  const { data, error } = await db.rpc('esla_claim_due_fall_alerts');
+  if (error) {
+    console.error('[esla] тревоги о падении не получены', error.message);
+    return json({ error: 'failed' }, 500);
+  }
+
+  let sent = 0;
+  for (const row of (data ?? []) as { patient_id: string; patient_name: string | null }[]) {
+    sent += await fanOut(
+      row.patient_id,
+      'fall',
+      FALL_COOLDOWN_MINUTES,
+      fallNotice(label(row.patient_name)),
+    );
+  }
+  return json({ sent });
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -253,6 +295,8 @@ Deno.serve(async (req: Request) => {
 
   const url = new URL(req.url);
   if (url.pathname.endsWith('/sweep')) return handleSweep();
+  // Падения обходятся отдельно и чаще: час ожидания обессмыслил бы их.
+  if (url.pathname.endsWith('/falls')) return handleFalls();
 
   try {
     return await handleAlarm(req);
