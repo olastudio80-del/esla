@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -40,8 +39,10 @@ export default function WelcomeScreen() {
             if (!role) return;
             set('role', role);
             set('patientName', name.trim());
+            // Открывать вкладки руками не нужно: как только onboarded истинно,
+            // корневой навигатор сам показывает их (Stack.Protected в
+            // _layout.tsx), а приветствие перестаёт существовать.
             set('onboarded', true);
-            router.replace('/');
           }}
           disabled={!role}
           large

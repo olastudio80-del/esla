@@ -97,5 +97,22 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX idx_checkins_created ON checkins(created_at DESC);
   CREATE INDEX idx_checkins_alarm   ON checkins(alarm);
   `,
-
+  // v3 — когда время приёма заведено. Лекарство, заведённое вечером со
+  // временем 08:00, тут же получало «пропущенный» утренний приём, и близким
+  // уходило «не отметил». У прежних строк отметки нет — для них всё как было.
+  `
+  ALTER TABLE schedule_times ADD COLUMN created_at TEXT;
+  `,
+  // v4 — анкета для скорой помощи и уточнения в опросе о самочувствии.
+  // Анкета — пары «поле → значение»: полей полтора десятка, все текстовые,
+  // и новое поле не должно требовать новой версии схемы. details — ответы на
+  // уточняющие вопросы («где болит», «с какого времени») JSON-массивом; у
+  // прежних записей их нет.
+  `
+  CREATE TABLE emergency_profile (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  ALTER TABLE checkins ADD COLUMN details TEXT;
+  `,
 ];

@@ -18,7 +18,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  */
 const SQUEEZE = 0.03;
 
-type Variant = 'primary' | 'accent' | 'soft' | 'danger' | 'ghost';
+type Variant = 'primary' | 'accent' | 'soft' | 'danger' | 'ghost' | 'ghostOnDark';
 
 const STYLES: Record<Variant, { bg: string; fg: string; border?: string }> = {
   primary: { bg: color.ink, fg: color.card },
@@ -26,6 +26,10 @@ const STYLES: Record<Variant, { bg: string; fg: string; border?: string }> = {
   soft: { bg: color.card, fg: color.ink, border: color.line },
   danger: { bg: color.rose, fg: color.card },
   ghost: { bg: 'transparent', fg: color.ink },
+  // Та же кнопка без заливки, но на тёмной карточке. Обычный ghost красит
+  // текст чернилами — на тревожной красной карточке он почти не виден, а
+  // это экран, где ребёнок читает про боль в груди у родителя.
+  ghostOnDark: { bg: 'transparent', fg: color.card },
 };
 
 export type ButtonProps = {

@@ -45,6 +45,13 @@ export const NO_VOICE: VoiceCapabilities = {
 };
 
 /**
+ * Языки, от которых движок распознавания отказался сам в этом запуске
+ * приложения. Спрашивать его снова незачем: человек каждый раз ждал бы
+ * вопроса, на который телефон не умеет слушать ответ.
+ */
+const refused = new Set<string>();
+
+/**
  * Что телефон умеет на выбранном языке.
  *
  * Проверка нужна до того, как предлагать голос: узбекские языковые пакеты
@@ -67,8 +74,14 @@ export async function checkVoice(lang: Lang): Promise<VoiceCapabilities> {
       androidRecognitionServicePackage:
         Platform.OS === 'android' ? 'com.google.android.as' : undefined,
     });
-    result.localeSupported = includesLocale(locales, locale);
     result.offlineReady = includesLocale(installedLocales, locale);
+    // Этот список — только языки, которые телефон распознаёт БЕЗ интернета.
+    // Узбекского в нём нет ни на одном телефоне, и по нему голос для
+    // узбекского выключался везде. Но через интернет Google узбекский
+    // распознаёт: поэтому язык вне списка не отвергаем, а проверяем
+    // попыткой. Откажет сам движок — запомним (см. listenOnce) и голос
+    // больше не предлагаем.
+    result.localeSupported = includesLocale(locales, locale) || !refused.has(locale);
   } catch {
     // Android 12 и ниже списка не отдаёт. Это не значит, что язык не работает,
     // поэтому считаем его поддерживаемым и проверим попыткой запуска.
@@ -248,6 +261,8 @@ export function listenOnce(options: ListenOptions): Promise<ListenResult> {
   return new Promise((resolve) => {
     let settled = false;
     let latest = '';
+    /** Самое длинное, что движок успел показать по ходу речи. */
+    let longest = '';
     const subscriptions: { remove: () => void }[] = [];
     let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -276,9 +291,16 @@ export function listenOnce(options: ListenOptions): Promise<ListenResult> {
           const text = event.results?.[0]?.transcript ?? '';
           if (text) {
             latest = text;
+            if (text.length > longest.length) longest = text;
             if (!event.isFinal) onPartial?.(text);
           }
-          if (event.isFinal && latest.trim()) finish({ ok: true, text: latest.trim() });
+          // Итог движка иногда оказывается обрубком: по ходу речи он показывал
+          // «yaxshi rahmat hammasi zoʻr», а в конце отдал «30». Когда итог
+          // вдвое короче услышанного по ходу, верим тому, что слышали.
+          if (event.isFinal && latest.trim()) {
+            const final = latest.trim();
+            finish({ ok: true, text: final.length * 2 < longest.trim().length ? longest.trim() : final });
+          }
         }),
       );
 
@@ -289,6 +311,7 @@ export function listenOnce(options: ListenOptions): Promise<ListenResult> {
             return;
           }
           if (event.error === 'language-not-supported') {
+            refused.add(LOCALE[lang]);
             finish({ ok: false, reason: 'unavailable' });
             return;
           }

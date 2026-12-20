@@ -21,6 +21,35 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise;
 }
 
+/**
+ * Единственная точка, где начинается транзакция.
+ *
+ * withTransactionAsync из expo-sqlite — это BEGIN и COMMIT на общем
+ * соединении, а нативные вызовы уходят на пул потоков (Dispatchers.IO).
+ * Два BEGIN сразу дают «cannot start a transaction within a transaction»,
+ * и обработчик второго откатывает транзакцию первого: падают оба, записи
+ * первого теряются. Поэтому записи идут по очереди.
+ *
+ * Цена: запись ждёт другую запись. У нас это единицы строк за раз, и это
+ * дешевле withExclusiveTransactionAsync, которому нужно второе соединение
+ * к той же базе — ровно то, чего избегает getDb.
+ */
+let writes: Promise<unknown> = Promise.resolve();
+
+export function transact<T>(task: () => Promise<T>): Promise<T> {
+  const run = writes.then(async () => {
+    const db = await getDb();
+    let result!: T;
+    await db.withTransactionAsync(async () => {
+      result = await task();
+    });
+    return result;
+  });
+  // Сбой одной транзакции не должен останавливать очередь навсегда.
+  writes = run.catch(() => undefined);
+  return run;
+}
+
 async function migrate(db: SQLite.SQLiteDatabase) {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const current = row?.user_version ?? 0;

@@ -1,8 +1,9 @@
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { supabase } from '@/features/cloud/client';
-import { ensureSession } from '@/features/cloud/sync';
+import { sessionState } from '@/features/cloud/sync';
 
 /**
  * Push-уведомления близкому: своё уведомление на телефоне, а не в телеграме.
@@ -27,7 +28,13 @@ export type PushState =
   | 'denied'
   /** Телефон не умеет: нет Firebase в сборке, эмулятор без сервисов Google. */
   | 'unavailable'
-  /** Облако не настроено — отправлять некуда. */
+  /**
+   * Этот телефон ещё ни к кому не привязан: облачной личности нет, потому
+   * что молча её не создают. Тревогам просто некуда идти — это не поломка
+   * push, и человеку надо сказать другое: введите код родителя.
+   */
+  | 'not-linked'
+  /** Облако не настроено или не ответило — временно, лечится повтором. */
   | 'cloud-off';
 
 /**
@@ -54,12 +61,24 @@ export async function configureFamilyChannel(): Promise<void> {
  * это повторно безопасно — строка в базе привязана к токену, а не к
  * вызову.
  */
-export async function registerPushDevice(): Promise<PushState> {
+/**
+ * @param options.ask спрашивать ли разрешение на уведомления. Наблюдателя
+ *   спрашиваем: ради тревог он и ставит приложение. Телефон пациента
+ *   регистрируется молча — только если уведомления уже разрешены: ему push
+ *   нужен не для показа, а чтобы сервер мог разбудить приложение и оно
+ *   передало свежее состояние (см. backgroundTick).
+ */
+export async function registerPushDevice(options: { ask?: boolean } = {}): Promise<PushState> {
+  const ask = options.ask ?? true;
+  // На iPhone push есть только в сборке с правом на него (см. app.config.js,
+  // ESLA_IOS_PUSH). Без права токен не выдаётся, а спрашивать разрешение на
+  // уведомления, которые всё равно не придут, — обман.
+  if (Platform.OS === 'ios' && !iosPushEnabled()) return 'unavailable';
   if (!supabase) return 'cloud-off';
 
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) {
-    if (!permission.canAskAgain) return 'denied';
+    if (!ask || !permission.canAskAgain) return 'denied';
     const asked = await Notifications.requestPermissionsAsync();
     if (!asked.granted) return 'denied';
   }
@@ -79,26 +98,37 @@ export async function registerPushDevice(): Promise<PushState> {
   const value = typeof token.data === 'string' ? token.data : null;
   if (!value) return 'unavailable';
 
-  const userId = await ensureSession();
-  if (!userId) return 'cloud-off';
-
-  const { error } = await supabase.from('esla_push_devices').upsert(
-    {
-      user_id: userId,
-      token: value,
-      platform: token.type === 'ios' ? 'ios' : 'android',
-      updated_at: new Date().toISOString(),
-    },
-    // Ключ — токен: одно устройство это одна строка, и переустановка
-    // приложения даёт новый токен, а не второй для того же.
-    { onConflict: 'token' },
-  );
+  const session = await sessionState();
+  // Личность здесь не создаём намеренно: пока ребёнок не ввёл код родителя,
+  // слать тревоги всё равно некому, а аккаунт по собственной инициативе мы
+  // не заводим. Но вход, который не смогли проверить без сети, — не «не
+  // привязан»: привязанному ребёнку сказали бы ввести код родителя заново.
+  // Потерянная личность — тоже «не привязан»: помогает только новый код.
+  if (session.kind === 'none' || session.kind === 'lost') return 'not-linked';
+  if (session.kind === 'unknown') return 'cloud-off';
+  // Функцией, а не записью в представление: строку с этим токеном могла
+  // оставить прежняя облачная личность этого же телефона, и запись в обход
+  // функции упиралась в чужую строку навсегда (0014, register_push_device).
+  // Ключ — токен: одно устройство это одна строка, и переустановка
+  // приложения даёт новый токен, а не второй для того же.
+  const { error } = await supabase.rpc('esla_register_push_device', {
+    p_token: value,
+    p_platform: token.type === 'ios' ? 'ios' : 'android',
+  });
 
   if (error) {
+    // Профиля нет — значит, этот телефон ещё ни к кому не привязан:
+    // «попробуйте снова» тут не поможет, поможет код родителя.
+    if (error.message.includes('profile_not_found')) return 'not-linked';
     console.warn('[esla] устройство не зарегистрировано', error.message);
     return 'cloud-off';
   }
   return 'ready';
+}
+
+/** Собран ли iPhone с правом на push. На Android вопрос не стоит. */
+export function iosPushEnabled(): boolean {
+  return Constants.expoConfig?.extra?.iosPush === true;
 }
 
 /** Перестать получать тревоги на это устройство. */

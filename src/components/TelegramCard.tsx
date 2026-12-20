@@ -4,17 +4,13 @@ import { useFocusEffect } from 'expo-router';
 
 import { Button, Gap, Pill } from '@/components/ui/Button';
 import { Caption, Card } from '@/components/ui/Card';
-import { Icon } from '@/components/ui/Icon';
 import { Txt } from '@/components/ui/Txt';
 import {
   getTelegramDetails,
-  listSubscribers,
   notifyRelatives,
   refreshTelegramLink,
-  removeSubscriber,
   setTelegramDetails,
   type TelegramLink,
-  type TelegramSubscriber,
 } from '@/features/cloud/telegram';
 import { useT } from '@/i18n';
 import { usePrefs } from '@/store/prefs';
@@ -31,23 +27,34 @@ export function TelegramCard() {
   const { t } = useT();
   const { prefs } = usePrefs();
   const [link, setLink] = useState<TelegramLink | null>(null);
-  const [subscribers, setSubscribers] = useState<TelegramSubscriber[]>([]);
+  // Неудачу держим отдельно от ссылки: null значил и «ещё не нажимали», и
+  // «не получилось», поэтому кнопка домигивала, а на экране не появлялось
+  // ничего — и близкие оставались без подписки, не зная об этом.
+  const [linkFailed, setLinkFailed] = useState(false);
   const [details, setDetails] = useState(true);
+  // «Только проверьте» — обещание не пересылать симптом в чужую службу.
+  // Пилюля переключалась сразу, база могла не изменить ни одной строки, и
+  // сервер продолжал отправлять симптом.
+  const [detailsBusy, setDetailsBusy] = useState(false);
+  const [detailsFailed, setDetailsFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
 
   const reload = useCallback(() => {
-    void listSubscribers().then(setSubscribers);
     void getTelegramDetails().then(setDetails);
   }, []);
 
-  // Перечитываем при возврате на экран: близкий мог нажать «Start», пока
-  // человек держал настройки открытыми.
+  // Перечитываем при возврате на экран: на нём должно быть то, что в базе.
+  // Кто нажал «Start», показывает «Meni kim koʻradi» — там же его и
+  // разрешают.
   useFocusEffect(reload);
 
   async function createLink() {
     setBusy(true);
-    setLink(await refreshTelegramLink());
+    setLinkFailed(false);
+    const result = await refreshTelegramLink(prefs.patientName || null);
+    if (result.ok) setLink(result.link);
+    else setLinkFailed(true);
     setBusy(false);
   }
 
@@ -65,19 +72,19 @@ export function TelegramCard() {
     reload();
   }
 
-  function confirmRemove(subscriber: TelegramSubscriber) {
-    const name = subscriber.title ?? t('telegramSomeone');
-    Alert.alert(t('telegramRemoveConfirm', { name }), undefined, [
-      { text: t('cancel'), style: 'cancel' },
-      {
-        text: t('telegramRemove'),
-        style: 'destructive',
-        onPress: async () => {
-          await removeSubscriber(subscriber.id);
-          reload();
-        },
-      },
-    ]);
+  /**
+   * Выбор подробностей сохраняется раньше, чем переключается пилюля: на
+   * экране должно быть то, что в базе, а не то, что человек нажал. Цена —
+   * заметная пауза на плохой связи; она дешевле ложного обещания.
+   */
+  async function chooseDetails(on: boolean) {
+    if (detailsBusy || on === details) return;
+    setDetailsBusy(true);
+    setDetailsFailed(false);
+    const ok = await setTelegramDetails(on);
+    if (ok) setDetails(on);
+    else setDetailsFailed(true);
+    setDetailsBusy(false);
   }
 
   return (
@@ -147,50 +154,36 @@ export function TelegramCard() {
           busy={busy}
           onPress={() => void createLink()}
         />
+        {/* Сообщение под кнопкой, а не Alert: нажимать снова человек будет
+            здесь же. */}
+        {linkFailed ? (
+          <>
+            <Txt
+              variant="caption"
+              weight="semibold"
+              color={color.roseText}
+              style={{ marginTop: space(3) }}
+            >
+              {t('telegramLinkFailed')}
+            </Txt>
+            <Txt variant="caption" color={color.inkSoft} style={{ marginTop: space(1) }}>
+              {t('telegramLinkFailedHint')}
+            </Txt>
+          </>
+        ) : null}
       </Card>
 
-      <Card>
-        <Caption>{t('telegramSubscribers')}</Caption>
-        <Gap size={2} />
-        {subscribers.length === 0 ? (
-          <Txt variant="body" color={color.inkSoft}>
-            {t('telegramNoSubscribers')}
-          </Txt>
-        ) : (
-          <View style={{ gap: space(2) }}>
-            {subscribers.map((subscriber) => (
-              <View
-                key={subscriber.id}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}
-              >
-                <Icon name="users" size={20} color={color.inkSoft} />
-                <Txt weight="semibold" style={{ flex: 1 }} numberOfLines={2}>
-                  {subscriber.title ?? t('telegramSomeone')}
-                </Txt>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('telegramRemove')}
-                  onPress={() => confirmRemove(subscriber)}
-                  style={{ padding: space(2) }}
-                >
-                  <Txt variant="caption" weight="semibold" color={color.roseText}>
-                    {t('telegramRemove')}
-                  </Txt>
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        )}
-
-        <Gap size={4} />
-        <Button
-          label={t('telegramTest')}
-          icon="bell"
-          variant="soft"
-          busy={testing}
-          onPress={() => void sendTest()}
-        />
-      </Card>
+      {/* Кто подписан, теперь видно в «Meni kim koʻradi» вместе с остальными
+          наблюдателями: два списка на один вопрос «кто меня видит» читались
+          как два разных ответа. Здесь остаётся проверка связи — сообщение
+          уходит только тем, кому человек уже разрешил. */}
+      <Button
+        label={t('telegramTest')}
+        icon="bell"
+        variant="soft"
+        busy={testing}
+        onPress={() => void sendTest()}
+      />
 
       <View style={{ gap: space(2) }}>
         <Caption>{t('telegramDetails')}</Caption>
@@ -198,22 +191,21 @@ export function TelegramCard() {
           <Pill
             label={t('telegramDetailsOn')}
             selected={details}
-            onPress={() => {
-              setDetails(true);
-              void setTelegramDetails(true);
-            }}
+            onPress={() => void chooseDetails(true)}
             tint={color.skySoft}
           />
           <Pill
             label={t('telegramDetailsOff')}
             selected={!details}
-            onPress={() => {
-              setDetails(false);
-              void setTelegramDetails(false);
-            }}
+            onPress={() => void chooseDetails(false)}
             tint={color.skySoft}
           />
         </View>
+        {detailsFailed ? (
+          <Txt variant="caption" weight="semibold" color={color.roseText}>
+            {t('telegramDetailsFailed')}
+          </Txt>
+        ) : null}
         <Txt variant="caption" color={color.inkSoft}>
           {t('telegramDetailsHint')}
         </Txt>

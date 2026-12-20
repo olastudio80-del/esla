@@ -1,9 +1,15 @@
 import { getDb } from './index';
 
+import type { CheckinDetail } from '@/lib/checkinNote';
 import { localISO } from '@/lib/date';
 
 export type Feeling = 'good' | 'ok' | 'bad';
-export type CheckinSource = 'assistant' | 'manual';
+/**
+ * Откуда запись: опрос с голосом, опрос кнопками или живой разговор с ИИ.
+ * У записи из разговора с ИИ заметка (note) уже содержит всё сказанное —
+ * её написала модель, а не человек.
+ */
+export type CheckinSource = 'assistant' | 'manual' | 'ai';
 
 export type CheckinRow = {
   id: number;
@@ -16,11 +22,15 @@ export type CheckinRow = {
   source: CheckinSource;
   alarm: number;
   synced: number;
+  /** JSON-массив ответов на уточняющие вопросы; у прежних записей null. */
+  details: string | null;
 };
 
-export type Checkin = Omit<CheckinRow, 'symptoms' | 'alarm'> & {
+export type Checkin = Omit<CheckinRow, 'symptoms' | 'alarm' | 'details'> & {
   symptoms: string[];
   alarm: boolean;
+  /** Ответы на уточняющие вопросы: «где болит», «с какого времени». */
+  details: CheckinDetail[];
 };
 
 export type CheckinInput = {
@@ -30,6 +40,8 @@ export type CheckinInput = {
   severity?: number | null;
   note?: string | null;
   source: CheckinSource;
+  /** Ответы на уточняющие вопросы. */
+  details?: CheckinDetail[];
   /**
    * Тревожный симптом, при котором помощник обязан прекратить опрос и
    * направить к врачу: боль в груди, одышка, спутанность сознания,
@@ -46,15 +58,30 @@ function toCheckin(row: CheckinRow): Checkin {
   } catch {
     // Сломанный JSON не должен прятать саму запись: покажем без симптомов.
   }
-  const { symptoms: _raw, alarm, ...rest } = row;
-  return { ...rest, symptoms, alarm: alarm === 1 };
+  let details: CheckinDetail[] = [];
+  try {
+    const parsed: unknown = row.details ? JSON.parse(row.details) : [];
+    if (Array.isArray(parsed)) {
+      details = parsed.filter(
+        (item): item is CheckinDetail =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as CheckinDetail).question === 'string' &&
+          typeof (item as CheckinDetail).answer === 'string',
+      );
+    }
+  } catch {
+    // Как и с симптомами: сломанные уточнения не прячут саму запись.
+  }
+  const { symptoms: _raw, alarm, details: _details, ...rest } = row;
+  return { ...rest, symptoms, alarm: alarm === 1, details };
 }
 
 export async function addCheckin(input: CheckinInput): Promise<number> {
   const db = await getDb();
   const res = await db.runAsync(
-    `INSERT INTO checkins (created_at, feeling, symptoms, severity, note, source, alarm)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO checkins (created_at, feeling, symptoms, severity, note, source, alarm, details)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       localISO(),
       input.feeling,
@@ -63,6 +90,7 @@ export async function addCheckin(input: CheckinInput): Promise<number> {
       input.note?.trim() || null,
       input.source,
       input.alarm ? 1 : 0,
+      input.details && input.details.length > 0 ? JSON.stringify(input.details) : null,
     ],
   );
   return res.lastInsertRowId;

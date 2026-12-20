@@ -1,7 +1,10 @@
+import { enableBackgroundSync } from './syncTask';
 import { getDb } from '@/db';
-import { markOverdueAsMissed } from '@/db/doses';
+import { ensureDosesForDate, markOverdueAsMissed } from '@/db/doses';
+import { drainAlarmTaps } from '@/features/alarm';
 import {
   configureAndroidChannel,
+  configureDoseActions,
   configureNotificationHandler,
   rescheduleAll,
 } from '@/features/notifications';
@@ -37,14 +40,27 @@ export async function bootstrap(lang: Lang, missedAfterMinutes: number): Promise
     return result;
   }
 
+  // Фоновая отправка близким и клинике: расписание восстанавливается при
+  // каждом запуске. Без согласий задача ничего не шлёт.
+  void enableBackgroundSync();
+
   configureNotificationHandler();
   try {
     await configureAndroidChannel();
+    // Кнопка «Ichdim» в напоминании: объявляется до расстановки напоминаний.
+    await configureDoseActions(lang);
   } catch (error) {
     console.warn('[esla] канал уведомлений не создан', error);
   }
 
   try {
+    // Дозы за сегодня должны существовать до перевода в «пропущено»:
+    // строки рождаются при первом обращении к дню, а до него просроченной
+    // дозы в базе просто нет — и повод тревоги не возник бы, пока человек
+    // сам не откроет главный экран.
+    await ensureDosesForDate();
+    // «Принял» из окна будильника — до пересчёта: принятое не должно стать пропуском.
+    await drainAlarmTaps();
     const missed = await markOverdueAsMissed(missedAfterMinutes);
     result.missedNow = missed.length;
   } catch (error) {

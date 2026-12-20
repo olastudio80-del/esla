@@ -1,0 +1,944 @@
+/*
+ * Сайт клиники esla.
+ *
+ * Цвета и скругления — те же, что в приложении (src/theme/tokens.ts); при
+ * смене палитры там поправить и здесь. Кегль крупный намеренно: страницу
+ * смотрят на посту, на расстоянии и между делом, а не вчитываясь.
+ */
+
+:root {
+  /* Бумага и поверхности */
+  --paper: #f7eee4;
+  --paper-deep: #ecddcf;
+  --card: #fff9f3;
+
+  /* Текст и линии. ink-soft даёт с бумагой контраст 7.2 — мельче им писать можно. */
+  --ink: #3b2d43;
+  --ink-soft: #564a5c;
+  --line: #e4d4c7;
+  --line-strong: #8f857c;
+
+  /* Бренд и акценты */
+  --plum: #5a2050;
+  --pill-pink-line: #d4616a;
+  --blush-soft: #f8d6d4;
+  --peach: #f5c3a5;
+  --peach-soft: #fbe4d3;
+  --lilac-soft: #e6ddf2;
+  --sage-soft: #dde9d7;
+  --sage-deep: #466f44;
+  --sky-soft: #dde6f3;
+  /* rose-deep — единственный розовый, под которым белый текст читается. */
+  --rose-deep: #ab5963;
+
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 8px 18px rgba(59, 45, 67, 0.1);
+
+  --font-body: 'Onest', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Bricolage Grotesque — только латиница и цифры; кириллице достаётся Onest. */
+  --font-display: 'Bricolage Grotesque', 'Onest', system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Две «вырезанные» формы, как в приложении. Под содержимым и не мешают нажатиям. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  top: -140px;
+  right: -110px;
+  width: 420px;
+  height: 420px;
+  border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+  background: var(--blush-soft);
+  opacity: 0.6;
+}
+
+body::after {
+  bottom: -160px;
+  left: -130px;
+  width: 460px;
+  height: 460px;
+  border-radius: 58% 42% 45% 55% / 46% 56% 44% 54%;
+  background: var(--lilac-soft);
+  opacity: 0.6;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--plum);
+  outline-offset: 3px;
+}
+
+/*
+ * Заголовки и крупные числа. Латиница — Bricolage Grotesque; текст с
+ * кириллицей целиком набирается тяжёлым Onest (класс ставит app.js по самому
+ * тексту), иначе русское имя вышло бы тонким рядом с жирной латиницей.
+ */
+.display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.display.cyr {
+  font-family: var(--font-body);
+  font-weight: 800;
+}
+
+.app {
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 16px 16px 48px;
+}
+
+.boot,
+.noscript {
+  padding: 96px 16px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.boot {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 2.4rem;
+  color: var(--plum);
+}
+
+/* ── Верхняя полоса ─────────────────────────────────────────────────── */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 4px 0 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand__logo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--plum);
+}
+
+.badge {
+  padding: 4px 12px;
+  border: 2px solid var(--plum);
+  border-radius: var(--radius-pill);
+  color: var(--plum);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.top__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.lang {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+}
+
+.lang__btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lang__btn[aria-pressed='true'] {
+  background: var(--plum);
+  color: #fff;
+}
+
+/* ── Кнопки ─────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 26px;
+  border: 2px solid var(--plum);
+  border-radius: var(--radius-pill);
+  background: var(--plum);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.btn:hover {
+  opacity: 0.9;
+}
+
+.btn--quiet {
+  border-color: var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.btn--wide {
+  width: 100%;
+}
+
+.btn[aria-busy='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* Кнопка входа через Google: знак слева от подписи, как люди привыкли. */
+.btn--google {
+  gap: 12px;
+}
+
+.btn__mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+/* ── Вход и короткие сообщения на весь экран ────────────────────────── */
+
+.panel {
+  max-width: 460px;
+  margin: 6vh auto 0;
+  padding: 32px 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+.panel__title {
+  font-size: 1.9rem;
+}
+
+.panel__hint {
+  margin-top: 10px;
+  color: var(--ink-soft);
+}
+
+.panel__actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+/* Вход через Google над формой с паролем и черта «или» между ними. */
+.quick {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 22px;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.or::before,
+.or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.or + .form {
+  margin-top: 18px;
+}
+
+/* С какой почтой вошли — на экране «вход не привязан к клинике». */
+.who {
+  display: grid;
+  gap: 2px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--lilac-soft);
+}
+
+.who__label {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+/* Длинный адрес переносится, а не вылезает за край панели. */
+.who__email {
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field__label {
+  font-weight: 600;
+}
+
+.field__input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: #fff;
+  font-size: 1.15rem;
+}
+
+.field__input:focus {
+  border-color: var(--plum);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--lilac-soft);
+}
+
+.form__error {
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--blush-soft);
+  font-weight: 600;
+}
+
+/* ── Панель клиники ─────────────────────────────────────────────────── */
+
+.notice {
+  margin-bottom: 20px;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  background: var(--lilac-soft);
+  font-weight: 500;
+}
+
+.notice--warn {
+  background: var(--peach-soft);
+  border: 2px solid var(--peach);
+  font-weight: 600;
+}
+
+.summary__name {
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  overflow-wrap: anywhere;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.tile {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.tile__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.tile__number {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.9rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile--main {
+  border-color: var(--plum);
+  background: var(--plum);
+  color: #fff;
+}
+
+.tile--main .tile__label {
+  color: #fff;
+}
+
+.tile--alert {
+  border-color: var(--pill-pink-line);
+  background: var(--blush-soft);
+}
+
+.tile--calm {
+  background: var(--sage-soft);
+  border-color: var(--sage-soft);
+}
+
+.tile--code {
+  grid-column: span 2;
+}
+
+.tile__code {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  color: var(--plum);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.tile__hint {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 16px 0 10px;
+}
+
+.toolbar__time {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+/* Поиск и фильтр: одна строка над карточками, на телефоне — в столбик. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 12px;
+}
+
+.filters[hidden] {
+  display: none;
+}
+
+.filters__search {
+  flex: 1 1 260px;
+  max-width: 420px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: #fff;
+  font-size: 1.05rem;
+}
+
+.filters__search:focus {
+  border-color: var(--plum);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--lilac-soft);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip__count {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--plum);
+  background: var(--plum);
+  color: #fff;
+}
+
+.chip[aria-pressed='true'] .chip__count {
+  color: #fff;
+  opacity: 0.85;
+}
+
+.filters__count {
+  margin: 0 0 10px;
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.empty {
+  padding: 40px 24px;
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.empty__title {
+  font-size: 1.6rem;
+}
+
+.empty__hint {
+  max-width: 34em;
+  margin: 10px auto 0;
+  color: var(--ink-soft);
+}
+
+.empty__actions {
+  margin-top: 20px;
+}
+
+.foot {
+  margin-top: 32px;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+
+/* ── Карточка пациента ──────────────────────────────────────────────── */
+
+.card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.card--alarm {
+  border-color: var(--rose-deep);
+}
+
+.card--missed {
+  border-color: var(--pill-pink-line);
+}
+
+.card--silent {
+  border-color: var(--peach);
+}
+
+/* Одним словом о пациенте — первая строка под именем. Цвет не единственный
+   признак: рядом стоит сам текст. */
+.status {
+  width: fit-content;
+  justify-self: start;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.status--ok {
+  background: var(--sage-soft);
+  color: var(--sage-deep);
+}
+
+.status--silent {
+  background: var(--peach-soft);
+}
+
+
+.card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 10px;
+}
+
+.card__name {
+  font-size: 1.05rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.card__name--none {
+  color: var(--ink-soft);
+}
+
+.flag {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* Опасный признак: белым по rose-deep — пара, проверенная в приложении. */
+.flag--alarm {
+  background: var(--rose-deep);
+  color: #fff;
+}
+
+.flag__title {
+  font-weight: 700;
+}
+
+.flag__list {
+  margin-top: 0;
+  font-weight: 500;
+}
+
+.flag--missed {
+  background: var(--blush-soft);
+}
+
+.readings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.reading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.reading--pulse {
+  background: var(--blush-soft);
+}
+
+.reading--oxygen {
+  background: var(--sky-soft);
+}
+
+.reading--sleep {
+  background: var(--lilac-soft);
+}
+
+.reading--stress {
+  background: var(--peach-soft);
+}
+
+.reading--steps {
+  background: var(--sage-soft);
+}
+
+.reading--meds {
+  border-color: var(--line);
+}
+
+/* В мелкой плитке «нет данных» словами не помещается: прочерк и пунктир
+   говорят то же, а слова остаются в подсказке и для читалки экрана. */
+.reading--empty .reading__when {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.reading--empty {
+  position: relative;
+}
+
+/* Данных нет: без заливки и пунктиром — с одного взгляда не спутать с числом. */
+.reading--empty {
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+}
+
+.reading__label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.reading__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 3px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading__unit {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+}
+
+/* Слово вместо числа («Спокойно», «2 из 3») — мельче, чтобы влезало в плитку. */
+.reading__value--word {
+  font-size: 0.76rem;
+  line-height: 1.9;
+  overflow-wrap: break-word;
+}
+
+.reading__value--word.cyr {
+  font-family: var(--font-body);
+  font-weight: 800;
+}
+
+.reading--empty .reading__value {
+  color: var(--ink-soft);
+}
+
+.reading__when {
+  margin-top: auto;
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+}
+
+/* Давнее показание: число приглушено, а срок выделен — чтобы вчерашний пульс
+   не читался как сегодняшний. */
+.reading--old .reading__value {
+  color: var(--ink-soft);
+}
+
+.reading--old .reading__when {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.reading__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.level {
+  display: none;
+  flex: none;
+  gap: 2px;
+}
+
+.level__dot {
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+
+.level__dot--on {
+  background: var(--ink);
+}
+
+.card__seen {
+  flex: none;
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+}
+
+/* ── Широкий экран и телефон ────────────────────────────────────────── */
+
+@media (min-width: 720px) {
+  .app {
+    padding: 24px 32px 64px;
+  }
+}
+
+@media (max-width: 520px) {
+  .panel {
+    margin-top: 2vh;
+    padding: 24px 20px;
+  }
+}
+
+@media (max-width: 350px) {
+  .readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* ── Страница владельца ─────────────────────────────────────────────── */
+
+.admin__title {
+  margin: 0 0 8px;
+  font-size: 2rem;
+}
+
+.admin__hint {
+  max-width: 60ch;
+  margin: 0 0 20px;
+  color: var(--ink-soft, inherit);
+}
+
+.admin__new {
+  max-width: 520px;
+  margin-bottom: 28px;
+}
+
+.admin__grid {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+}
+
+.admin__name {
+  margin: 0;
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
+}
+
+.admin__meta {
+  margin: 0;
+}
+
+.admin__code {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.admin__code-label {
+  font-weight: 600;
+}
+
+.admin__code-value {
+  font-size: 1.8rem;
+  letter-spacing: 0.18em;
+}
+
+.admin__logins {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin__login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin__login-email {
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.admin__login-note {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--lilac-soft);
+  font-size: 0.9rem;
+}
+
+.admin__add {
+  display: grid;
+  gap: 10px;
+}

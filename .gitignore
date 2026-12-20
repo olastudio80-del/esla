@@ -46,3 +46,7 @@ example
 /android
 /ios
 .env
+
+# Сборка нативных модулей
+modules/*/android/build/
+modules/*/ios/build/

@@ -1,6 +1,7 @@
 import { Text as RNText, type StyleProp, type TextProps, type TextStyle } from 'react-native';
 
 import { useType } from '@/i18n';
+import { hasCyrillic } from '@/lib/script';
 import { usePrefs } from '@/store/prefs';
 import { color as palette, font, type TypeKey } from '@/theme/tokens';
 
@@ -14,6 +15,12 @@ const FAMILY: Record<Weight, string> = {
   display: font.display,
   displayExtra: font.displayExtra,
   logo: font.logo,
+};
+
+/** Чем набрать заголовок, если в нём кириллица: в шрифте заголовков её нет. */
+const CYRILLIC_FAMILY: Partial<Record<Weight, string>> = {
+  display: font.displayCyrillic,
+  displayExtra: font.displayExtraCyrillic,
 };
 
 /** При включённом жирном тексте каждое начертание становится на ступень тяжелее. */
@@ -66,12 +73,14 @@ export function Txt({
   const { prefs } = usePrefs();
   const weight = prefs.boldText ? BOLDER[requestedWeight] : requestedWeight;
   const size = type(variant);
+  const family =
+    (hasCyrillic(rest.children) ? CYRILLIC_FAMILY[weight] : undefined) ?? FAMILY[weight];
   return (
     <RNText
       maxFontSizeMultiplier={1.5}
       style={[
         {
-          fontFamily: FAMILY[weight],
+          fontFamily: family,
           fontSize: size,
           lineHeight: Math.round(size * LINE_HEIGHT[weight]),
           color,

@@ -98,6 +98,21 @@ export function useVoiceAsk() {
     [enabled, prefs.lang, capabilities.offlineReady, permission],
   );
 
+  /** Просто произнести фразу, без ожидания ответа — например, прощание. */
+  const say = useCallback(
+    async (text: string): Promise<void> => {
+      if (!enabled || !text.trim()) return;
+      cancelled.current = false;
+      setState('speaking');
+      try {
+        await speak(text, prefs.lang);
+      } finally {
+        setState('idle');
+      }
+    },
+    [enabled, prefs.lang],
+  );
+
   /** Тот же вопрос, но ответ сопоставляется с ожидаемыми вариантами. */
   const ask = useCallback(
     async <T>(
@@ -111,5 +126,5 @@ export function useVoiceAsk() {
     [dictate],
   );
 
-  return { enabled, capabilities, permission, state, partial, ask, dictate, cancel };
+  return { enabled, capabilities, permission, state, partial, ask, dictate, say, cancel };
 }
