@@ -1,0 +1,130 @@
+# Сборка для настоящего iPhone и выгрузка в TestFlight.
+#
+# Запускается вручную (Actions → «iOS (TestFlight)» → Run workflow). Через
+# 10–30 минут после зелёного прогона сборка появляется в App Store Connect →
+# TestFlight, и её можно поставить на iPhone приложением TestFlight.
+#
+# Подпись — автоматическая, ключом App Store Connect API: Xcode сам заводит
+# сертификат и профиль. Секреты репозитория (Settings → Secrets and
+# variables → Actions) вносит владелец аккаунта Apple, не Claude:
+#   APPLE_TEAM_ID       — Team ID (developer.apple.com → Membership details)
+#   ASC_KEY_ID          — Key ID ключа App Store Connect API
+#   ASC_ISSUER_ID       — Issuer ID там же
+#   ASC_KEY_P8          — содержимое файла AuthKey_XXXX.p8 целиком
+# Ключ нужен с ролью Admin: иначе Apple не даст создать сертификат.
+# Подробно — IOS.md, раздел «TestFlight».
+name: iOS (TestFlight)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Номер сборки растёт с каждым прогоном: App Store Connect не примет
+      # два раза один и тот же.
+      ESLA_BUILD_NUMBER: ${{ github.run_number }}
+      # Push на iPhone: право на него есть у платного аккаунта.
+      ESLA_IOS_PUSH: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверить секреты
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=""
+          [ -n "$APPLE_TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8" ] || missing="$missing ASC_KEY_P8"
+          if [ -n "$missing" ]; then
+            echo "::error::Не заданы секреты:$missing. См. IOS.md, раздел «TestFlight»."
+            exit 1
+          fi
+
+      - name: Версия Xcode
+        run: xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Установить зависимости
+        run: npm ci
+
+      - name: Проверка типов
+        run: npx tsc --noEmit
+
+      - name: Сгенерировать нативный проект
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Установить поды
+        working-directory: ios
+        run: pod install
+
+      - name: Ключ App Store Connect
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Собрать архив
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild archive \
+            -workspace esla.xcworkspace \
+            -scheme esla \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/esla.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Выгрузить в App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/esla.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Удалить ключ
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

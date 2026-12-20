@@ -324,8 +324,10 @@ async function runSyncRepeats(options: RepeatOptions): Promise<number> {
     await setAlarms([], []).catch(() => {});
   }
 
-  // Места под будильники заняты в том же системном пределе, что и повторы.
-  const room = PENDING_TOTAL - (pending.length - standing.size) - (alarm ? ALARM_LIMIT + 20 : 0);
+  // Места под будильники на Android заняты в том же системном пределе, что и повторы.
+  // На iPhone будильники AlarmKit не входят в предел 64 уведомлений.
+  const alarmSlots = alarm && Platform.OS !== 'ios' ? ALARM_LIMIT + 20 : 0;
+  const room = PENDING_TOTAL - (pending.length - standing.size) - alarmSlots;
   const plans = enabled
     ? afterPostponed(planRepeats(unconfirmed, localISO(now), room), postponed)
     : [];

@@ -44,7 +44,8 @@
         "NSCameraUsageDescription": "Tahlil va shifokor xulosalarini suratga olish uchun kamera kerak.",
         "NSPhotoLibraryUsageDescription": "Tahlil natijalarini galereyadan qoʻshish uchun ruxsat kerak.",
         "NSMicrophoneUsageDescription": "Yordamchi bilan ovozli gaplashish uchun mikrofon kerak.",
-        "NSSpeechRecognitionUsageDescription": "Ovozli savollaringizni tushunish uchun nutqni aniqlash kerak."
+        "NSSpeechRecognitionUsageDescription": "Ovozli savollaringizni tushunish uchun nutqni aniqlash kerak.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "plugins": [
@@ -82,7 +83,7 @@
         {
           "NSHealthShareUsageDescription": "Bilaguzuk va Apple Watch maʼlumotlari — yurak urishi, qondagi kislorod, uyqu va qadamlar — ahvolingizni kuzatish uchun oʻqiladi.",
           "NSHealthUpdateUsageDescription": false,
-          "background": false
+          "background": true
         }
       ],
       [
@@ -117,7 +118,8 @@
           ]
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      "./modules/esla-alarm/app.plugin.js"
     ],
     "experiments": {
       "typedRoutes": true,

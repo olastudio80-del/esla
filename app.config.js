@@ -30,6 +30,14 @@ const ANDROID_FILE = './google-services.json';
 const IOS_FILE = './GoogleService-Info.plist';
 const IOS_PUSH = process.env.ESLA_IOS_PUSH === '1';
 
+/**
+ * 3. Сборка для TestFlight (.github/workflows/ios-testflight.yml): команда
+ *    разработчика Apple и номер сборки приходят из CI. Номер сборки должен
+ *    расти с каждой выгрузкой — берётся номер прогона.
+ */
+const APPLE_TEAM_ID = process.env.APPLE_TEAM_ID;
+const BUILD_NUMBER = process.env.ESLA_BUILD_NUMBER;
+
 const present = (file) => fs.existsSync(path.join(__dirname, file));
 
 /** Настройки плагина expo-notifications с учётом push на iPhone. */
@@ -51,6 +59,8 @@ module.exports = ({ config }) => ({
   ios: {
     ...config.ios,
     ...(present(IOS_FILE) ? { googleServicesFile: IOS_FILE } : {}),
+    ...(APPLE_TEAM_ID ? { appleTeamId: APPLE_TEAM_ID } : {}),
+    ...(BUILD_NUMBER ? { buildNumber: BUILD_NUMBER } : {}),
   },
   extra: {
     ...config.extra,

@@ -93,3 +93,45 @@ test('запрещённые уведомления или батарея — п
   assert.equal(setupCritical(setupSteps({ ...READY, batteryUnrestricted: false }, [])), true);
   assert.equal(setupMissing(setupSteps({ ...READY, fullScreen: false, exactAlarms: false }, [])), 2);
 });
+
+const IPHONE: PhoneFacts = {
+  ...READY,
+  manufacturer: 'apple',
+  sdk: 26,
+  alarmKit: 'authorized',
+  lockScreen: true,
+  lowPower: false,
+};
+
+test('iPhone: свои шаги, без батареи и автозапуска Android', () => {
+  const steps = setupSteps(IPHONE, []);
+  assert.deepEqual(
+    steps.map((step) => step.id),
+    ['notifications', 'iosAlarms', 'iosRefresh', 'iosHealth', 'iosBand'],
+  );
+  assert.equal(setupCritical(steps), false);
+  assert.equal(setupMissing(steps), 2);
+});
+
+test('iPhone: будильники не разрешены — это важный шаг', () => {
+  const steps = setupSteps({ ...IPHONE, alarmKit: 'denied' }, []);
+  assert.equal(steps.find((step) => step.id === 'iosAlarms')?.done, false);
+  assert.equal(setupCritical(steps), true);
+});
+
+test('iPhone до iOS 26: вместо будильника — совет обновиться, его отмечают сами', () => {
+  const steps = setupSteps({ ...IPHONE, alarmKit: 'unsupported', sdk: 18 }, ['iosUpdate']);
+  assert.equal(steps.some((step) => step.id === 'iosAlarms'), false);
+  assert.deepEqual(steps.find((step) => step.id === 'iosUpdate'), {
+    id: 'iosUpdate',
+    done: true,
+    manual: true,
+  });
+});
+
+test('iPhone: экран блокировки и энергосбережение видны, только когда мешают', () => {
+  const steps = setupSteps({ ...IPHONE, lockScreen: false, lowPower: true }, []);
+  const ids = steps.map((step) => step.id);
+  assert.ok(ids.includes('iosLockScreen'));
+  assert.ok(ids.includes('iosLowPower'));
+});

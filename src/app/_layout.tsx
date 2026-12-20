@@ -51,7 +51,7 @@ function AppShell() {
     // телефона, без которых напоминание может не прийти. Отметку «видел»
     // ставит сам экран. Тем, кто обновил приложение, он тоже покажется раз.
     if (!ready || !onboarded || phoneSetupSeen) return;
-    if (Platform.OS !== 'android' || role !== 'patient') return;
+    if (Platform.OS === 'web' || role !== 'patient') return;
     // Пауза: навигатор только что сменил приветствие на вкладки.
     const timer = setTimeout(() => router.push('/phone-setup'), 400);
     return () => clearTimeout(timer);

@@ -14,3 +14,8 @@ import 'expo-router/entry';
 import './features/locationTask';
 import './features/syncTask';
 import './features/doseAction';
+
+import { watchHealthInBackground } from './features/healthBackground';
+
+// iPhone: HealthKit будит приложение, когда браслет записал новые данные.
+watchHealthInBackground();

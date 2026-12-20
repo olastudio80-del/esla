@@ -7,7 +7,12 @@ import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { Screen } from '@/components/ui/Screen';
 import { Txt } from '@/components/ui/Txt';
-import { phoneSettings, phoneStatus, type PhoneStatus } from '@/features/alarm';
+import {
+  phoneSettings,
+  phoneStatus,
+  requestAlarmPermission,
+  type PhoneStatus,
+} from '@/features/alarm';
 import {
   alarmSupported,
   requestPermission,
@@ -39,8 +44,8 @@ const TEST_SECONDS = 20;
 type StepText = {
   title: TKey;
   why: TKey;
-  /** Подпись кнопки, ведущей в настройки телефона. */
-  action: TKey;
+  /** Подпись кнопки, ведущей в настройки телефона. Нет — вести некуда, только отметка. */
+  action?: TKey;
 };
 
 const TEXT: Record<SetupStepId, StepText> = {
@@ -60,7 +65,21 @@ const TEXT: Record<SetupStepId, StepText> = {
   xiaomiAutostart: { title: 'setupXiaomiTitle', why: 'setupXiaomiWhy', action: 'setupOpen' },
   xiaomiLock: { title: 'setupXiaomiLockTitle', why: 'lockScreenXiaomi', action: 'lockScreenOpen' },
   band: { title: 'setupBandTitle', why: 'setupBandWhy', action: 'setupBandOpen' },
+  iosAlarms: { title: 'setupIosAlarmsTitle', why: 'setupIosAlarmsWhy', action: 'setupAllow' },
+  iosUpdate: { title: 'setupIosUpdateTitle', why: 'setupIosUpdateWhy' },
+  iosRefresh: { title: 'setupIosRefreshTitle', why: 'setupIosRefreshWhy', action: 'setupOpen' },
+  iosLowPower: { title: 'setupIosLowPowerTitle', why: 'setupIosLowPowerWhy' },
+  iosLockScreen: {
+    title: 'setupIosLockScreenTitle',
+    why: 'setupIosLockScreenWhy',
+    action: 'setupOpen',
+  },
+  iosHealth: { title: 'setupIosHealthTitle', why: 'setupIosHealthWhy', action: 'setupIosHealthOpen' },
+  iosBand: { title: 'setupIosBandTitle', why: 'setupIosBandWhy' },
 };
+
+/** Приложение «Здоровье» на iPhone. */
+const HEALTH_APP = 'x-apple-health://';
 
 export default function PhoneSetupScreen() {
   const { t } = useT();
@@ -132,6 +151,27 @@ export default function PhoneSetupScreen() {
       case 'band':
         if (status?.bandApp) await phoneSettings.app(status.bandApp);
         break;
+      case 'iosAlarms': {
+        // Системный вопрос AlarmKit; отказали раньше — тогда в настройки esla.
+        const granted = await requestAlarmPermission();
+        if (!granted) await phoneSettings.appDetails();
+        // Разрешили — будильники можно ставить сразу.
+        else void rescheduleAll(prefs.lang).catch(() => {});
+        break;
+      }
+      case 'iosRefresh':
+        await phoneSettings.appDetails();
+        break;
+      case 'iosLockScreen':
+        await phoneSettings.notifications();
+        break;
+      case 'iosHealth':
+        await phoneSettings.app(HEALTH_APP);
+        break;
+      case 'iosUpdate':
+      case 'iosLowPower':
+      case 'iosBand':
+        break;
     }
     refresh();
   }
@@ -197,7 +237,9 @@ export default function PhoneSetupScreen() {
                 {t(TEXT[step.id].title)}
               </Txt>
               <Txt variant="body">{t(TEXT[step.id].why)}</Txt>
-              <Button label={t(TEXT[step.id].action)} onPress={() => void run(step)} />
+              {TEXT[step.id].action ? (
+                <Button label={t(TEXT[step.id].action!)} onPress={() => void run(step)} />
+              ) : null}
               {step.manual ? (
                 <Button
                   label={t('phoneSetupMarkDone')}

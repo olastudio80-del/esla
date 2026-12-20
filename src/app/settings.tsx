@@ -16,7 +16,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Txt } from '@/components/ui/Txt';
 import { cloudConfigured } from '@/features/cloud/client';
 import { refreshInviteCode } from '@/features/cloud/sync';
-import { phoneStatus } from '@/features/alarm';
+import { phoneSetupAvailable, phoneStatus } from '@/features/alarm';
 import {
   alarmSupported,
   getLastScheduleReport,
@@ -568,7 +568,7 @@ export default function SettingsScreen() {
           {/* Что разрешить в самом телефоне, чтобы напоминание пришло вовремя.
               Вне условия выше: без разрешения на уведомления этот экран
               нужнее всего. */}
-          {alarmSupported() ? (
+          {phoneSetupAvailable() ? (
             <>
               <Gap size={2} />
               <Button

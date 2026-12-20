@@ -1,6 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
   "android": {
     "modules": ["uz.esla.alarm.EslaAlarmModule"]
+  },
+  "apple": {
+    "modules": ["EslaAlarmModule"]
   }
 }

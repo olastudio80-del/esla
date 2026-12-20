@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { Platform } from 'react-native';
 
 import { markTakenAt } from '@/db/doses';
 
@@ -10,9 +11,13 @@ import { markTakenAt } from '@/db/doses';
  * Будильник зажигает экран, открывает окно с большой кнопкой поверх
  * блокировки и звенит, пока человек не ответит.
  *
- * Модуль есть только в сборке под Android. На iPhone, в браузере и в старой
- * сборке его нет — всё здесь тогда тихо ничего не делает, а напоминания идут
- * прежним путём, уведомлениями.
+ * На iPhone тот же модуль сделан на AlarmKit (iOS 26 и новее): звонок как у
+ * будильника «Часов», поверх блокировки и сквозь беззвучный режим. Кнопка
+ * «Ichdim» отмечает приём, системная «Стоп» — то же, что «позже».
+ *
+ * На iPhone с iOS старше 26, в браузере и в старой сборке модуля нет — всё
+ * здесь тогда тихо ничего не делает, а напоминания идут прежним путём,
+ * уведомлениями.
  */
 
 export type NativeAlarm = {
@@ -46,9 +51,20 @@ export type PhoneStatus = {
   sdk: number;
   /** Установленное приложение браслета или пустая строка. */
   bandApp: string;
+  /** iPhone: разрешение AlarmKit — 'authorized', 'denied', 'notDetermined', 'unsupported'. */
+  alarmKit?: string;
+  /** iPhone: включён режим энергосбережения. */
+  lowPower?: boolean;
+  /** iPhone: уведомлениям разрешено «Срочно» (проходят сквозь «Фокус»). */
+  timeSensitive?: boolean;
+  /** iPhone: уведомления видны на экране блокировки. */
+  lockScreen?: boolean;
 };
 
 type Native = {
+  /** iPhone: есть ли AlarmKit (iOS 26+). На Android свойства нет. */
+  supported?: boolean;
+  requestAlarms?(): Promise<boolean>;
   setAlarms(alarms: NativeAlarm[], due: string[]): Promise<void>;
   schedule(alarm: NativeAlarm): Promise<void>;
   ringNow(alarm: NativeAlarm): Promise<void>;
@@ -72,9 +88,23 @@ type Native = {
 
 const native = requireOptionalNativeModule<Native>('EslaAlarm');
 
-/** Есть ли в этой сборке будильник. */
+/** Есть ли в этой сборке будильник. На iPhone — только с iOS 26 (AlarmKit). */
 export function alarmAvailable(): boolean {
+  if (native === null) return false;
+  return Platform.OS !== 'ios' || native.supported === true;
+}
+
+/** Есть ли нативная часть вообще — для экрана настройки (на iPhone и без AlarmKit). */
+export function phoneSetupAvailable(): boolean {
   return native !== null;
+}
+
+/**
+ * iPhone: спросить разрешение на будильники. Ответ false — отказано или
+ * AlarmKit нет; тогда разрешение меняют в настройках приложения.
+ */
+export async function requestAlarmPermission(): Promise<boolean> {
+  return (await native?.requestAlarms?.()) ?? false;
 }
 
 /** Заменить расписание будильников. due — приёмы, которые уже наступили и ждут ответа. */

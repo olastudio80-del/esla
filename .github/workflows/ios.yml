@@ -1,13 +1,9 @@
-# Сборка для iOS.
+# Сборка для iOS под симулятор, без подписи.
 #
-# Запускается вручную: раннеры macOS дороже по минутам, чем Linux.
-#
-# Собирается только под симулятор и без подписи — такую сборку можно
-# запустить на Mac, но НЕ на iPhone. Поставить приложение на настоящий
-# телефон можно лишь подписав его сертификатом Apple: бесплатным Apple ID
-# через Xcode (7 дней) или через Apple Developer Program и TestFlight.
-# Подпись в CI появится, когда в секреты репозитория добавят сертификат
-# и профиль — заготовка внизу файла.
+# Запускается вручную: раннеры macOS дороже по минутам, чем Linux. Нужна,
+# чтобы быстро проверить, что iOS-часть собирается, и запустить приложение
+# в симуляторе на Маке. На iPhone такая сборка не встанет — для телефона
+# есть ios-testflight.yml.
 name: iOS (симулятор)
 
 on:
@@ -15,11 +11,15 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # AlarmKit (будильник на iPhone) есть только в SDK Xcode 26 и новее.
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Версия Xcode
+        run: xcodebuild -version
 
       - uses: actions/setup-node@v4
         with:
@@ -59,11 +59,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Чтобы собирать для настоящего iPhone, понадобится:
-#   1. Apple Developer Program — 99 долларов в год.
-#   2. Секреты репозитория: сертификат распространения (p12 в base64),
-#      пароль к нему, provisioning profile, App Store Connect API key.
-#   3. Шаг импорта сертификата в keychain раннера и сборка с
-#      -exportArchive вместо CODE_SIGNING_ALLOWED=NO.
-# Без платного аккаунта Apple подписать сборку невозможно — это
-# ограничение Apple, обойти его нельзя.
+# Сборка для настоящего iPhone и выгрузка в TestFlight — ios-testflight.yml.

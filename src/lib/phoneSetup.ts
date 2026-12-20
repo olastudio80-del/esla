@@ -19,6 +19,12 @@ export type PhoneFacts = {
   /** «Автозапуск» на Xiaomi: 'on', 'off' или '' — узнать не удалось. */
   miuiAutostart?: string;
   fullScreen: boolean;
+  /** iPhone: разрешение AlarmKit — 'authorized', 'denied', 'notDetermined', 'unsupported'. */
+  alarmKit?: string;
+  /** iPhone: включён режим энергосбережения. */
+  lowPower?: boolean;
+  /** iPhone: уведомления видны на экране блокировки. */
+  lockScreen?: boolean;
   manufacturer: string;
   sdk: number;
   bandApp: string;
@@ -36,7 +42,14 @@ export type SetupStepId =
   | 'samsungLock'
   | 'xiaomiAutostart'
   | 'xiaomiLock'
-  | 'band';
+  | 'band'
+  | 'iosAlarms'
+  | 'iosUpdate'
+  | 'iosRefresh'
+  | 'iosLowPower'
+  | 'iosLockScreen'
+  | 'iosHealth'
+  | 'iosBand';
 
 export type SetupStep = {
   id: SetupStepId;
@@ -58,6 +71,8 @@ export function setupSteps(facts: PhoneFacts, manualDone: readonly string[]): Se
   const steps: SetupStep[] = [];
   const auto = (id: SetupStepId, done: boolean) => steps.push({ id, done, manual: false });
   const manual = (id: SetupStepId) => steps.push({ id, done: marked.has(id), manual: true });
+
+  if (maker === 'apple') return iphoneSteps(facts, marked);
 
   auto('notifications', facts.notifications);
   // Отдельное разрешение на точное время появилось в Android 12.
@@ -86,6 +101,32 @@ export function setupSteps(facts: PhoneFacts, manualDone: readonly string[]): Se
   }
   // Про браслет — только если его приложение на телефоне стоит.
   if (facts.bandApp) manual('band');
+  return steps;
+}
+
+/**
+ * iPhone. Батареи, автозапуска и окна поверх блокировки у него нет — есть
+ * одно разрешение на будильники (AlarmKit, iOS 26) и «Обновление контента»
+ * для фоновой сверки и чтения «Здоровья».
+ */
+function iphoneSteps(facts: PhoneFacts, marked: ReadonlySet<string>): SetupStep[] {
+  const steps: SetupStep[] = [];
+  const auto = (id: SetupStepId, done: boolean) => steps.push({ id, done, manual: false });
+  const manual = (id: SetupStepId) => steps.push({ id, done: marked.has(id), manual: true });
+
+  auto('notifications', facts.notifications);
+  if (facts.alarmKit === 'unsupported') {
+    // Без iOS 26 будильника нет: только совет обновить телефон.
+    manual('iosUpdate');
+  } else {
+    auto('iosAlarms', facts.alarmKit === 'authorized');
+  }
+  auto('iosRefresh', facts.batteryUnrestricted);
+  // Эти два шага видны, только когда что-то не так.
+  if (facts.lockScreen === false) auto('iosLockScreen', false);
+  if (facts.lowPower) manual('iosLowPower');
+  manual('iosHealth');
+  manual('iosBand');
   return steps;
 }
 

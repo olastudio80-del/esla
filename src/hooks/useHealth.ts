@@ -11,6 +11,7 @@ import {
   type HealthState,
   type MissingReadings,
 } from "@/features/health";
+import { watchHealthInBackground } from "@/features/healthBackground";
 import { hasBraceletData, sourceNames } from "@/lib/healthSources";
 
 /** То, что удалось узнать за одно чтение. */
@@ -139,6 +140,9 @@ export function useHealth() {
   const request = useCallback(async () => {
     try {
       await health.request();
+      // iPhone: доступ только что дали — подписаться на новые данные сразу,
+      // не дожидаясь следующего запуска.
+      watchHealthInBackground();
     } catch (error) {
       console.warn("[esla] запрос доступа к данным не удался", error);
     }

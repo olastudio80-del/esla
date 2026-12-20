@@ -1,6 +1,7 @@
 import {
   getRequestStatusForAuthorization,
   isHealthDataAvailableAsync,
+  isProtectedDataAvailableAsync,
   queryCategorySamples,
   queryQuantitySamples,
   queryStatisticsForQuantity,
@@ -100,10 +101,14 @@ export const health: HealthProvider = {
     return requestAuthorization({ toRead: [...READ_TYPES, ...OPTIONAL_TYPES] });
   },
 
-  // HealthKit в фоне требует отдельной настройки приложения; здесь её нет,
-  // и фоновая отправка на iPhone браслет не читает.
+  // В фоне — если человек уже отвечал на вопрос о доступе и телефон
+  // разблокирован: на заблокированном iPhone данные «Здоровья» зашифрованы и
+  // не читаются. Будит приложение подписка (features/healthBackground.ios.ts).
   async backgroundAllowed() {
-    return false;
+    if (!(await isHealthDataAvailableAsync())) return false;
+    if (!(await isProtectedDataAvailableAsync())) return false;
+    const status = await getRequestStatusForAuthorization({ toRead: READ_TYPES });
+    return status === AuthorizationRequestStatus.unnecessary;
   },
 
   async missingOptional() {

@@ -830,6 +830,28 @@ export const uz = {
   setupBandWhy:
     'Bilaguzuk eslatmada titrashi uchun: bilaguzuk ilovasida «Ilova bildirishnomalari»ni ochib, esla’ni yoqing. Bilaguzuk ilovasiga ham fonda ishlashga ruxsat bering — esla kabi.',
   setupBandOpen: 'Bilaguzuk ilovasini ochish',
+  setupIosAlarmsTitle: 'Budilniklarga ruxsat bering',
+  setupIosAlarmsWhy:
+    'Shunda eslatma budilnik kabi jiringlaydi: qulf ekrani ustida, ovozsiz rejimda va «Fokus»da ham. Telefon soʻraydi — «Ruxsat berish»ni bosing. Avval rad etgan boʻlsangiz: Sozlamalar → esla → «Budilniklar».',
+  setupIosUpdateTitle: 'iPhone’ni iOS 26 gacha yangilang',
+  setupIosUpdateWhy:
+    'Qulf ekrani ustidagi budilnik faqat iOS 26 dan boshlab bor. Hozircha eslatmalar oddiy bildirishnoma boʻlib keladi. Sozlamalar → Asosiy → Dasturiy taʼminotni yangilash.',
+  setupIosRefreshTitle: 'Kontentni yangilash',
+  setupIosRefreshWhy:
+    'esla fonda jadvalni tekshirib, yaqinlaringizga puls va uyquni yuborishi uchun. Sozlamalar → esla → «Kontentni yangilash»ni yoqing.',
+  setupIosLowPowerTitle: 'Quvvatni tejash rejimi yoqilgan',
+  setupIosLowPowerWhy:
+    'Bu rejimda iPhone ilovalarni kamroq uygʻotadi va maʼlumotlar yaqinlarga kechikib boradi. Budilnik baribir jiringlaydi, lekin oʻchirgan maʼqul: Sozlamalar → Batareya → «Quvvatni tejash rejimi».',
+  setupIosLockScreenTitle: 'Qulf ekranidagi bildirishnomalar',
+  setupIosLockScreenWhy:
+    'Hozir esla bildirishnomalari qulflangan ekranda koʻrinmaydi. Ochilgan sozlamalarda «Qulf ekrani»ni yoqing.',
+  setupIosHealthTitle: 'Bilaguzuk → «Salomatlik»',
+  setupIosHealthWhy:
+    'esla puls va uyquni «Salomatlik» ilovasidan oʻqiydi. Mi Fitness’da: Profil → «Tashqi maʼlumotlar» → «Apple Salomatlik» → yoqing va barcha turlarga ruxsat bering. Soʻng «Salomatlik»da Profil → Ilovalar → esla → hammasini yoqing.',
+  setupIosHealthOpen: '«Salomatlik»ni ochish',
+  setupIosBandTitle: 'Bilaguzukdagi eslatmalar',
+  setupIosBandWhy:
+    'Mi Fitness’da bilaguzukni oching → «Ilova bildirishnomalari» → esla’ni yoqing. iPhone bilaguzukka faqat bildirishnomalarni uzatadi, shuning uchun bilaguzukda eslatmaning takrorlari titraydi.',
   setupTestTitle: 'Sinov',
   setupTestWhy:
     'Tugmani bosing va telefonni qulflang. 20 soniyadan keyin u jiringlab, tugmali oynani koʻrsatishi kerak.',
