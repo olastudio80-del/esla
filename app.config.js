@@ -13,7 +13,8 @@ const path = require('path');
  *    приложением. Секрет — сервисный ключ для отправки, и он живёт в
  *    секретах Edge Functions, а в приложение не попадает.
  *
- * 2. Push на iPhone выключен, пока его не включат явно: ESLA_IOS_PUSH=1.
+ * 2. Push на iPhone включён: у владельца платный Apple Developer Program.
+ *    Собрать с бесплатным Apple ID — ESLA_IOS_PUSH=0 (см. ниже, почему).
  *
  *    Право на push (aps-environment) Apple выдаёт только участникам Apple
  *    Developer Program за 99 долларов в год. С бесплатным Apple ID Xcode
@@ -21,19 +22,19 @@ const path = require('path');
  *    приложение не встаёт на телефон вовсе. Без него локальные напоминания
  *    о лекарствах работают как обычно — им APNs не нужен.
  *
- *    Включать имеет смысл, только когда сервер научится слать на iPhone:
- *    сейчас supabase/functions/notify-relatives шлёт через FCM, а iPhone
- *    без Firebase в сборке отдаёт токен APNs, который FCM не примет. До
- *    тех пор тревоги близкому с iPhone приходят в телеграм.
+ *    Сервер шлёт на iPhone через APNs (supabase/functions/_shared/apns.ts),
+ *    когда в секретах Supabase есть ключ APNs. Без ключа push на iPhone не
+ *    уходит, а тревоги близким приходят в телеграм, как раньше.
  */
 const ANDROID_FILE = './google-services.json';
 const IOS_FILE = './GoogleService-Info.plist';
-const IOS_PUSH = process.env.ESLA_IOS_PUSH === '1';
+const IOS_PUSH = process.env.ESLA_IOS_PUSH !== '0';
 
 /**
- * 3. Сборка для TestFlight (.github/workflows/ios-testflight.yml): команда
- *    разработчика Apple и номер сборки приходят из CI. Номер сборки должен
- *    расти с каждой выгрузкой — берётся номер прогона.
+ * 3. Сборка в Xcode: команду разработчика можно передать заранее
+ *    (APPLE_TEAM_ID=XXXXXXXXXX npx expo prebuild -p ios), тогда в Signing её
+ *    не выбирать. Номер сборки для TestFlight — ESLA_BUILD_NUMBER, он должен
+ *    расти с каждой выгрузкой.
  */
 const APPLE_TEAM_ID = process.env.APPLE_TEAM_ID;
 const BUILD_NUMBER = process.env.ESLA_BUILD_NUMBER;

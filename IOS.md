@@ -18,39 +18,74 @@
 | Побудка и «Проверить сейчас» | тихий push через APNs. iOS может его придержать, а если приложение смахнули из списка открытых, не доставит вовсе. Это ограничение Apple |
 | Место, голос, телеграм, клиника | как на Android |
 
-## TestFlight: поставить на iPhone
+## Сборка в Xcode
 
-Сборка идёт в GitHub Actions на Маке GitHub, свой Мак не нужен. Один раз
-нужно подготовить аккаунт Apple.
+esla — нативное приложение: Xcode собирает обычный `.app` с кодом Swift
+(будильник, «Здоровье», push) и встроенным JS. Мак рядом с телефоном после
+установки не нужен.
 
-### Один раз
+### Один раз на Маке
 
-1. **App Store Connect → Приложения → «+» → Новое приложение.**
-   Платформа iOS, имя `esla`, Bundle ID `uz.esla.app` (если его нет в
-   списке, сначала создайте его на developer.apple.com → Certificates,
-   Identifiers & Profiles → Identifiers → «+» → App IDs, и отметьте там
-   HealthKit и Push Notifications). SKU — любой, например `esla`.
-2. **Ключ App Store Connect API.** App Store Connect → Пользователи и
-   доступ → Интеграции → App Store Connect API → «+». Доступ — **Admin**
-   (иначе Apple не даст создать сертификат). Скачайте файл `AuthKey_XXXX.p8`:
-   его дают скачать один раз. Запишите Key ID и Issuer ID.
-3. **Team ID** — developer.apple.com → Membership details.
-4. **Секреты GitHub** — репозиторий → Settings → Secrets and variables →
-   Actions → New repository secret:
-   - `APPLE_TEAM_ID` — Team ID
-   - `ASC_KEY_ID` — Key ID
-   - `ASC_ISSUER_ID` — Issuer ID
-   - `ASC_KEY_P8` — всё содержимое файла `.p8`, от `-----BEGIN` до `END-----`
+1. Xcode последней версии (нужен SDK iOS 26 — в нём AlarmKit). Один раз
+   открыть, дать доустановить компоненты. Xcode → Settings → Accounts → «+» —
+   войти Apple ID, на котором куплен Developer Program.
+2. Homebrew, затем `brew install node@22 cocoapods git`.
+3. Код:
+   ```bash
+   git clone https://github.com/olastudio80-del/esla.git
+   cd esla
+   git checkout main-hijg7u
+   npm ci
+   ```
 
-   Ключи вводите сами, в чат их не присылайте.
+### Собрать и поставить на iPhone
 
-### Каждая сборка
+```bash
+npx expo prebuild -p ios --clean
+open ios/esla.xcworkspace
+```
 
-GitHub → Actions → **iOS (TestFlight)** → Run workflow → ветка. Через
-30–40 минут прогон зелёный, ещё через 10–30 минут сборка появляется в App
-Store Connect → TestFlight. Себя и родственников добавьте в «Внутреннее
-тестирование». На iPhone: приложение **TestFlight** → esla → «Установить».
-Сборка живёт 90 дней.
+Открывайте именно `esla.xcworkspace`, не `.xcodeproj`.
+
+1. Слева проект **esla** → цель **esla** → **Signing & Capabilities** →
+   **Team**: ваша команда (не «Personal Team»). Галочка «Automatically
+   manage signing» включена — Xcode сам заведёт сертификат и профиль, с
+   HealthKit и Push.
+2. Сверху: схема **esla** → **Edit Scheme…** → Run → Build Configuration →
+   **Release**. В Release код JS встроен в приложение, и оно работает без
+   Мака и без `npx expo start`.
+3. iPhone по кабелю, на телефоне **Настройки → Конфиденциальность и
+   безопасность → Режим разработчика** (один раз, телефон перезагрузится).
+4. Вверху выберите свой iPhone и нажмите ▶ (⌘R).
+
+Поставленная так сборка с платным аккаунтом работает год.
+
+### TestFlight — чтобы поставить родным
+
+1. App Store Connect → Приложения → «+» → новое приложение, Bundle ID
+   `uz.esla.app` (Xcode уже зарегистрировал его на шаге выше).
+2. В Xcode вверху вместо iPhone выберите **Any iOS Device (arm64)** →
+   **Product → Archive**.
+3. Откроется Organizer → **Distribute App → App Store Connect → Upload**.
+4. Через 10–30 минут сборка в App Store Connect → TestFlight. Добавьте
+   людей во «Внутреннее тестирование», они ставят через приложение
+   TestFlight.
+
+Каждая следующая выгрузка — с бо́льшим номером сборки: в Xcode цель esla →
+General → **Build**, или `ESLA_BUILD_NUMBER=2 npx expo prebuild -p ios`.
+
+### После обновления кода
+
+```bash
+git pull
+npm ci
+npx expo prebuild -p ios --clean
+```
+
+Папку `ios/` руками не правьте: `prebuild --clean` создаёт её заново из
+`app.json` и плагинов, и правки пропадут. Team после `--clean` выбрать
+снова — или один раз собрать так:
+`APPLE_TEAM_ID=XXXXXXXXXX npx expo prebuild -p ios --clean`.
 
 ## Push на iPhone: секреты Supabase
 
@@ -72,8 +107,8 @@ npm ci
 npx expo run:ios
 ```
 
-Или Actions → **iOS (симулятор)**: собирает `.app` для симулятора без
-подписи. Это ещё и быстрая проверка, что iOS-часть собирается.
+В Xcode — то же, что выше, только вверху выбрать симулятор. Или GitHub →
+Actions → **iOS (симулятор)**: проверка, что iOS-часть собирается.
 
 ## Что проверить на iPhone
 

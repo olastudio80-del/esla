@@ -3,7 +3,7 @@
 # Запускается вручную: раннеры macOS дороже по минутам, чем Linux. Нужна,
 # чтобы быстро проверить, что iOS-часть собирается, и запустить приложение
 # в симуляторе на Маке. На iPhone такая сборка не встанет — для телефона
-# есть ios-testflight.yml.
+# сборка в Xcode (IOS.md).
 name: iOS (симулятор)
 
 on:
@@ -59,4 +59,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Сборка для настоящего iPhone и выгрузка в TestFlight — ios-testflight.yml.
+# Сборка для настоящего iPhone — в Xcode на Маке, см. IOS.md.
