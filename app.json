@@ -38,7 +38,7 @@
       ]
     },
     "ios": {
-      "bundleIdentifier": "uz.esla.app",
+      "bundleIdentifier": "com.fourstar.esla",
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "Tahlil va shifokor xulosalarini suratga olish uchun kamera kerak.",

@@ -9,7 +9,7 @@
  *   APNS_KEY_P8    — содержимое файла AuthKey_XXXX.p8 (ключ APNs)
  *   APNS_KEY_ID    — Key ID этого ключа
  *   APPLE_TEAM_ID  — Team ID
- *   APNS_TOPIC     — bundle id приложения, по умолчанию uz.esla.app
+ *   APNS_TOPIC     — bundle id приложения, по умолчанию com.fourstar.esla
  * Нет секретов — push на iPhone просто не уходит, остальное работает.
  *
  * Среда. Сборки из TestFlight и App Store получают push через рабочий
@@ -31,7 +31,7 @@ function config(): Config | null {
   const key = Deno.env.get('APNS_KEY_P8') ?? '';
   const keyId = Deno.env.get('APNS_KEY_ID') ?? '';
   const teamId = Deno.env.get('APPLE_TEAM_ID') ?? '';
-  const topic = Deno.env.get('APNS_TOPIC') ?? 'uz.esla.app';
+  const topic = Deno.env.get('APNS_TOPIC') ?? 'com.fourstar.esla';
   if (!key || !keyId || !teamId) return null;
   return { key, keyId, teamId, topic };
 }

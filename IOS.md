@@ -63,7 +63,8 @@ open ios/esla.xcworkspace
 ### TestFlight — чтобы поставить родным
 
 1. App Store Connect → Приложения → «+» → новое приложение, Bundle ID
-   `uz.esla.app` (Xcode уже зарегистрировал его на шаге выше).
+   `com.fourstar.esla` (Xcode уже зарегистрировал его на шаге выше). На
+   Android пакет прежний, `uz.esla.app`: на iPhone это имя в Apple занято.
 2. В Xcode вверху вместо iPhone выберите **Any iOS Device (arm64)** →
    **Product → Archive**.
 3. Откроется Organizer → **Distribute App → App Store Connect → Upload**.
