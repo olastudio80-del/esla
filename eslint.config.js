@@ -12,7 +12,7 @@ module.exports = [
   {
     // app.config.js и eslint.config.js выполняет Node во время сборки, а не
     // телефон: там свои глобальные объекты вроде __dirname и require.
-    files: ['*.config.js'],
+    files: ['*.config.js', 'modules/*/app.plugin.js'],
     languageOptions: {
       globals: { __dirname: 'readonly', module: 'writable', require: 'readonly' },
     },
