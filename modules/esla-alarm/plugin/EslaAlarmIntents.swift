@@ -4,7 +4,7 @@
 // iOS ищет в самом приложении, не в подключённых модулях; поэтому они здесь,
 // а вся работа — в модуле EslaAlarm.
 import AppIntents
-import EslaAlarm
+internal import EslaAlarm
 import Foundation
 
 @available(iOS 26.0, *)
