@@ -1,6 +1,8 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
+import { sendApns } from '../_shared/apns.ts';
+
 /**
  * Тихий push «проснись» телефонам пациентов, у которых есть наблюдатели.
  *
@@ -153,6 +155,29 @@ async function wake(db: Db, tokens: string[], data: Record<string, string>, ttl:
   return sent.filter(Boolean).length;
 }
 
+/**
+ * Разбудить и Android (FCM), и iPhone (APNs, тихий push). iPhone может
+ * придержать тихий push или не доставить его вовсе, если человек смахнул
+ * приложение из списка открытых, — это решает iOS, не мы.
+ *
+ * null — отправить было нечем: адреса есть, а ни один канал не настроен.
+ */
+async function wakeAll(
+  db: Db,
+  devices: { android: string[]; ios: string[] },
+  data: Record<string, string>,
+  ttlSeconds: number,
+): Promise<number | null> {
+  const [android, ios] = await Promise.all([
+    devices.android.length ? wake(db, devices.android, data, `${ttlSeconds}s`) : Promise.resolve(0),
+    sendApns(devices.ios, { type: 'background', data, ttlSeconds }, async (token) => {
+      await db.rpc('esla_forget_push_device', { p_token: token });
+    }),
+  ]);
+  if (android === null && ios === 0) return null;
+  return (android ?? 0) + ios;
+}
+
 /** «Проверить сейчас» от наблюдателя. Кто он — по его токену входа. */
 async function checkNow(req: Request, db: Db, patient: string): Promise<Response> {
   if (!/^[0-9a-f-]{36}$/i.test(patient)) return json({ status: 'failed' }, 400);
@@ -169,15 +194,17 @@ async function checkNow(req: Request, db: Db, patient: string): Promise<Response
     console.error('[esla] проверка сейчас: запрос не принят', error.message);
     return json({ status: 'failed' }, 500);
   }
-  const answer = (data ?? {}) as { status?: string; tokens?: string[] };
+  // tokens — Android, ios_tokens — iPhone (миграция 0026).
+  const answer = (data ?? {}) as { status?: string; tokens?: string[]; ios_tokens?: string[] };
   if (answer.status === 'not-allowed') return json({ status: 'not-allowed' }, 403);
-  if (answer.status !== 'ok' || !answer.tokens?.length) {
+  const devices = { android: answer.tokens ?? [], ios: answer.ios_tokens ?? [] };
+  if (answer.status !== 'ok' || devices.android.length + devices.ios.length === 0) {
     // throttled или no-device: адресов нет, будить некого.
     return json({ status: answer.status === 'throttled' ? 'throttled' : 'no-device' });
   }
 
   // now: '1' — срочная побудка: телефон обновит и место, если это разрешено.
-  const sent = await wake(db, answer.tokens, { kind: 'wake', now: '1' }, '60s');
+  const sent = await wakeAll(db, devices, { kind: 'wake', now: '1' }, 60);
   if (sent === null) return json({ status: 'failed' }, 500);
   // Сколько телефонов у пациента, наружу не говорим: только дошло или нет.
   return json({ status: sent > 0 ? 'sent' : 'no-device' });
@@ -197,10 +224,15 @@ Deno.serve(async (req: Request) => {
     console.error('[esla] побудка: адреса не получены', error.message);
     return json({ ok: false }, 500);
   }
-  const tokens = ((data ?? []) as { device_token: string }[]).map((row) => row.device_token);
-  if (tokens.length === 0) return json({ ok: true });
+  // device_platform появился в миграции 0026; без него все адреса — Android.
+  const rows = (data ?? []) as { device_token: string; device_platform?: string }[];
+  const devices = {
+    android: rows.filter((row) => row.device_platform !== 'ios').map((row) => row.device_token),
+    ios: rows.filter((row) => row.device_platform === 'ios').map((row) => row.device_token),
+  };
+  if (devices.android.length + devices.ios.length === 0) return json({ ok: true });
 
-  const sent = await wake(db, tokens, { kind: 'wake' }, '240s');
+  const sent = await wakeAll(db, devices, { kind: 'wake' }, 240);
   if (sent === null) return json({ ok: false }, 500);
   // Сколько телефонов разбужено, наружу не говорим.
   return json({ ok: true });

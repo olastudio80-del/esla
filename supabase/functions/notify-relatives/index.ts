@@ -1,6 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
+import { sendApns } from '../_shared/apns.ts';
 import { sendPush } from './fcm.ts';
 import {
   alarmNotice,
@@ -126,13 +127,25 @@ async function fanOut(
     ((chats.data ?? []) as { chat: number }[]).map((row) => sendTelegram(row.chat, text)),
   );
 
-  const pushSent = await sendPush(
-    ((devices.data ?? []) as { device_token: string }[]).map((row) => row.device_token),
-    { title: notice.title, body: pushBody(notice), kind },
-    async (token) => {
-      await db.rpc('esla_forget_push_device', { p_token: token });
-    },
-  );
+  // Android — через FCM, iPhone — через APNs: токен iPhone FCM не примет
+  // и ответит «нет такого», а мы бы его удалили.
+  const rows = (devices.data ?? []) as { device_token: string; device_platform?: string }[];
+  const forget = async (token: string) => {
+    await db.rpc('esla_forget_push_device', { p_token: token });
+  };
+  const [androidSent, iosSent] = await Promise.all([
+    sendPush(
+      rows.filter((row) => row.device_platform !== 'ios').map((row) => row.device_token),
+      { title: notice.title, body: pushBody(notice), kind },
+      forget,
+    ),
+    sendApns(
+      rows.filter((row) => row.device_platform === 'ios').map((row) => row.device_token),
+      { type: 'alert', title: notice.title, body: pushBody(notice), data: { kind } },
+      forget,
+    ),
+  ]);
+  const pushSent = androidSent + iosSent;
 
   return telegramSent.filter(Boolean).length + pushSent;
 }

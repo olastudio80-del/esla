@@ -45,7 +45,11 @@ function withIosPushSetting(plugins) {
   return (plugins ?? []).map((plugin) => {
     const [name, options] = Array.isArray(plugin) ? plugin : [plugin, {}];
     if (name !== 'expo-notifications') return plugin;
-    return [name, { ...options, enableRemoteNotifications: IOS_PUSH }];
+    // Тихая побудка с сервера (esla-wake) на iPhone приходит фоновым push.
+    return [
+      name,
+      { ...options, enableRemoteNotifications: IOS_PUSH, enableBackgroundRemoteNotifications: IOS_PUSH },
+    ];
   });
 }
 
